@@ -27,35 +27,35 @@ const TermsOfService: React.FC<TermsOfServiceProps> = ({ onBack }) => {
 
         <div className="text-slate-300 space-y-6 leading-relaxed">
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("1. Acceptance of Terms")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("1. Acceptance of Terms")}</h2>
             <p>
               {t("Terms of Service Text 1")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("2. Use for Educational Purposes")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("2. Use for Educational Purposes")}</h2>
             <p>
               {t("Terms of Service Text 2")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("3. Accuracy of Information")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("3. Accuracy of Information")}</h2>
             <p>
               {t("Terms of Service Text 3")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("4. Limitation of Liability")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("4. Limitation of Liability")}</h2>
             <p>
               {t("Terms of Service Text 4")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("5. Intellectual Property")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("5. Intellectual Property")}</h2>
             <p>
               {t("Terms of Service Text 5")}
             </p>
