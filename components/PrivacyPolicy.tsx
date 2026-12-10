@@ -27,35 +27,35 @@ const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onBack }) => {
 
         <div className="text-slate-300 space-y-6 leading-relaxed">
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("1. Information Collection")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("1. Information Collection")}</h2>
             <p>
               {t("Privacy Policy Text 1")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("2. Use of External Services")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("2. Use of External Services")}</h2>
             <p>
               {t("Privacy Policy Text 2")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("3. Cookies")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("3. Cookies")}</h2>
             <p>
               {t("Privacy Policy Text 3")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("4. Third-Party Links")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("4. Third-Party Links")}</h2>
             <p>
               {t("Privacy Policy Text 4")}
             </p>
           </section>
 
           <section>
-            <h2 className="text-xl font-bold text-white mb-2">{t("5. Changes to This Policy")}</h2>
+            <h2 className="text-xl font-bold text-yellow-400 mb-2">{t("5. Changes to This Policy")}</h2>
             <p>
               {t("Privacy Policy Text 5").split("historicaltimelines4@gmail.com").map((part, index, array) => (
                 <React.Fragment key={index}>
