@@ -13,8 +13,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const isDevMode =
-  process.argv.includes('--dev') || process.env.NODE_ENV === 'development';
+const isDevMode = process.argv.includes('--dev');
 const PORT = Number(process.env.PORT) || 3000;
 
 async function startServer() {
@@ -89,6 +88,10 @@ async function startServer() {
       );
       res.status(status).json({ error: message });
     }
+  });
+
+  app.all('/api/{*splat}', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
   });
 
   const distPath = path.resolve(__dirname, 'dist');

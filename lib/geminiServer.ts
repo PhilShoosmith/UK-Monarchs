@@ -16,7 +16,11 @@ for (const envFile of ['.env.local', '.env']) {
   }
 }
 
-export const GEMINI_MODEL = 'gemini-4-hydrogen';
+export const GEMINI_MODELS = [
+  'gemini-4-hydrogen',
+  'gemini-3.1-flash-lite',
+  'gemini-2.5-flash',
+] as const;
 
 export interface GroundingSource {
   uri: string;
@@ -47,7 +51,7 @@ export function getGeminiClient(): GoogleGenAI {
   const apiKey = resolveGeminiApiKey();
   if (!apiKey) {
     const err = new Error(
-      'GEMINI_API_KEY is not configured on the server. Set GEMINI_API_KEY in your environment variables or Settings > Secrets.'
+      'GEMINI_API_KEY is not configured on the server. Set GEMINI_API_KEY in Settings > Secrets or your host environment variables.'
     ) as Error & { status?: number };
     err.status = 500;
     throw err;
@@ -63,27 +67,101 @@ export function getGeminiClient(): GoogleGenAI {
   });
 }
 
-async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
+function getErrorStatus(error: unknown): number {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'status' in error &&
+    typeof (error as { status: unknown }).status === 'number'
+  ) {
+    return (error as { status: number }).status;
+  }
+  return 0;
+}
+
+function isModelNotFoundError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    status === 404 ||
+    msg.includes('not found') ||
+    msg.includes('is not supported for generatecontent')
+  );
+}
+
+function isAuthError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    status === 401 ||
+    status === 403 ||
+    msg.includes('api_key_invalid') ||
+    msg.includes('api key not valid') ||
+    msg.includes('permission_denied')
+  );
+}
+
+async function generateWithFallback(
+  ai: GoogleGenAI,
+  contents: string,
+  useSearch: boolean
+) {
   let lastError: unknown;
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+
+  for (const model of GEMINI_MODELS) {
     try {
-      return await fn();
+      return await ai.models.generateContent({
+        model,
+        contents,
+        ...(useSearch ? { config: { tools: [{ googleSearch: {} }] } } : {}),
+      });
     } catch (error: unknown) {
       lastError = error;
-      const status =
-        typeof error === 'object' &&
-        error !== null &&
-        'status' in error &&
-        typeof (error as { status: unknown }).status === 'number'
-          ? (error as { status: number }).status
-          : 0;
-      const isRetryable = status === 429 || (status >= 500 && status < 600);
-      if (!isRetryable || attempt === maxAttempts) {
+
+      // Never hide auth/key errors behind fallbacks
+      if (isAuthError(error)) {
         throw error;
       }
-      await new Promise((resolve) => setTimeout(resolve, 600 * attempt));
+
+      // If search grounding itself is unsupported on this model/key, retry same model without search
+      if (useSearch && !isModelNotFoundError(error)) {
+        try {
+          return await ai.models.generateContent({
+            model,
+            contents,
+          });
+        } catch (retryError: unknown) {
+          lastError = retryError;
+          if (isAuthError(retryError)) {
+            throw retryError;
+          }
+        }
+      }
+
+      // If model isn't available on this remote key/endpoint, try next model in list
+      if (isModelNotFoundError(lastError)) {
+        continue;
+      }
+
+      // Retry once on transient 429/5xx
+      const status = getErrorStatus(lastError);
+      if (status === 429 || (status >= 500 && status < 600)) {
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        try {
+          return await ai.models.generateContent({
+            model,
+            contents,
+            ...(useSearch ? { config: { tools: [{ googleSearch: {} }] } } : {}),
+          });
+        } catch (retryError: unknown) {
+          lastError = retryError;
+        }
+      }
+
+      throw lastError;
     }
   }
+
   throw lastError;
 }
 
@@ -97,15 +175,7 @@ Write a brief history about them in an engaging and accessible tone. Focus on th
 
 CRITICAL INSTRUCTION: You must translate the information you find on the internet on the fly and write your ENTIRE final response in ${targetLanguage}.`;
 
-  const response = await withRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: {
-        tools: [{ googleSearch: {} }],
-      },
-    })
-  );
+  const response = await generateWithFallback(ai, prompt, true);
 
   const groundingChunks =
     response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
@@ -133,29 +203,21 @@ export async function translateMonarchText(
   const ai = getGeminiClient();
   const prompt = `Translate the following text into ${targetLanguage}. Maintain the original formatting and tone.\n\n${text}`;
 
-  const response = await withRetry(() =>
-    ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: prompt,
-    })
-  );
+  const response = await generateWithFallback(ai, prompt, false);
 
   return {
     text: response.text ?? '',
   };
 }
 
-export function extractErrorInfo(error: unknown, fallbackMessage: string): {
+export function extractErrorInfo(
+  error: unknown,
+  fallbackMessage: string
+): {
   status: number;
   message: string;
 } {
-  const rawStatus =
-    typeof error === 'object' &&
-    error !== null &&
-    'status' in error &&
-    typeof (error as { status: unknown }).status === 'number'
-      ? (error as { status: number }).status
-      : 500;
+  const rawStatus = getErrorStatus(error);
   const status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
   const message = error instanceof Error ? error.message : fallbackMessage;
   return { status, message };

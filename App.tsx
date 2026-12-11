@@ -587,6 +587,11 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
       const contentType = response.headers.get('content-type') || '';
       const data = contentType.includes('application/json') ? await response.json() : null;
       if (!response.ok || !data) {
+        if (!contentType.includes('application/json')) {
+          throw new Error(
+            `Backend API route /api/monarch/learn-more is unavailable on this host (HTTP ${response.status}).`
+          );
+        }
         throw new Error(data?.error || `Request failed with status ${response.status}`);
       }
 
@@ -595,7 +600,12 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
       setRagSources(sources);
     } catch (error) {
       console.error("Error fetching data from Gemini API", error);
-      setRagContent({ title: monarch.name, text: t("Sorry, I couldn't fetch more information at this time. Please check your API key and network connection."), imageUrl: monarch.imageUrl });
+      const detail = error instanceof Error && error.message ? `\n\n(${error.message})` : '';
+      setRagContent({
+        title: monarch.name,
+        text: `${t("Sorry, I couldn't fetch more information at this time. Please check your API key and network connection.")}${detail}`,
+        imageUrl: monarch.imageUrl,
+      });
     } finally {
       setIsRagLoading(false);
     }
