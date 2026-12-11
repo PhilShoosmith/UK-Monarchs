@@ -564,6 +564,8 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
   const handlePreviousMonarch = useCallback(() => handleAdminNav('prev'), [handleAdminNav]);
   const handleNextMonarch = useCallback(() => handleAdminNav('next'), [handleAdminNav]);
 
+  const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
   const handleLearnMore = useCallback(async (monarch: Monarch) => {
     setIsRagModalOpen(true);
     setIsRagLoading(true);
@@ -573,7 +575,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
     try {
       const targetLanguage = i18n.language?.startsWith('zh') ? 'Chinese' : i18n.language?.startsWith('ar') ? 'Arabic' : i18n.language?.startsWith('es') ? 'Spanish' : i18n.language?.startsWith('hi') ? 'Hindi' : i18n.language?.startsWith('ja') ? 'Japanese' : i18n.language?.startsWith('fr') ? 'French' : 'English';
 
-      const response = await fetch('/api/monarch/learn-more', {
+      const response = await fetch(`${apiBaseUrl}/api/monarch/learn-more`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -582,8 +584,9 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
         }),
       });
 
-      const data = await response.json();
-      if (!response.ok) {
+      const contentType = response.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await response.json() : null;
+      if (!response.ok || !data) {
         throw new Error(data?.error || `Request failed with status ${response.status}`);
       }
 
@@ -596,7 +599,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
     } finally {
       setIsRagLoading(false);
     }
-  }, [t, i18n.language]);
+  }, [apiBaseUrl, t, i18n.language]);
 
   const closeRagModal = () => setIsRagModalOpen(false);
 
@@ -606,7 +609,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
     try {
       const targetLanguage = i18n.language?.startsWith('zh') ? 'Chinese' : i18n.language?.startsWith('ar') ? 'Arabic' : i18n.language?.startsWith('es') ? 'Spanish' : i18n.language?.startsWith('hi') ? 'Hindi' : i18n.language?.startsWith('ja') ? 'Japanese' : i18n.language?.startsWith('fr') ? 'French' : 'English';
 
-      const response = await fetch('/api/monarch/translate', {
+      const response = await fetch(`${apiBaseUrl}/api/monarch/translate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -615,8 +618,9 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
         }),
       });
 
-      const data = await response.json();
-      if (!response.ok) {
+      const contentType = response.headers.get('content-type') || '';
+      const data = contentType.includes('application/json') ? await response.json() : null;
+      if (!response.ok || !data) {
         throw new Error(data?.error || `Translation failed with status ${response.status}`);
       }
 
@@ -626,7 +630,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
     } finally {
       setIsRagTranslating(false);
     }
-  }, [ragContent, i18n.language]);
+  }, [apiBaseUrl, ragContent, i18n.language]);
 
   const getPeriodForMonarch = (monarch: Monarch | undefined): (typeof HISTORICAL_PERIODS)[0] | null => {
     if (!monarch) return null;

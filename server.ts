@@ -1,34 +1,44 @@
-import 'dotenv/config';
+import fs from 'fs';
 import express from 'express';
-import type { Request, Response } from 'express';
+import type { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { GoogleGenAI } from '@google/genai';
+import {
+  generateMonarchHistory,
+  translateMonarchText,
+  isGeminiConfigured,
+  extractErrorInfo,
+} from './lib/geminiServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const isDevMode =
+  process.argv.includes('--dev') || process.env.NODE_ENV === 'development';
 const PORT = Number(process.env.PORT) || 3000;
-const MODEL_NAME = 'gemini-4-hydrogen';
-
-function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-}
 
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+
+  // Allow cross-origin requests to /api/* for remote frontends and mobile wrappers
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    res.header('Access-Control-Allow-Origin', '*');
+    res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      apiKeyConfigured: isGeminiConfigured(),
+    });
+  });
 
   app.post('/api/monarch/learn-more', async (req: Request, res: Response) => {
     try {
@@ -44,46 +54,15 @@ async function startServer() {
         return;
       }
 
-      const ai = getGeminiClient();
-      const prompt = `Search the internet for information about the British monarch ${monarchName}.
-Write a brief history about them in an engaging and accessible tone. Focus on their rise to power, key events during their reign, and their legacy. Keep it concise, around 3-4 paragraphs.
-
-CRITICAL INSTRUCTION: You must translate the information you find on the internet on the fly and write your ENTIRE final response in ${targetLanguage}.`;
-
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-        config: {
-          tools: [{ googleSearch: {} }],
-        },
-      });
-
-      const groundingChunks =
-        response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-      const rawSources: Array<{ uri: string; title: string }> = [];
-      for (const chunk of groundingChunks) {
-        const web = chunk?.web;
-        if (web?.uri && web?.title) {
-          rawSources.push({ uri: web.uri, title: web.title });
-        }
-      }
-      const uniqueSources = Array.from(
-        new Map(rawSources.map((item) => [item.uri, item])).values()
-      );
-
-      res.json({
-        text: response.text ?? '',
-        sources: uniqueSources,
-      });
+      const result = await generateMonarchHistory(monarchName, targetLanguage);
+      res.json(result);
     } catch (error: unknown) {
       console.error('Error in /api/monarch/learn-more:', error);
-      const status =
-        typeof error === 'object' && error !== null && 'status' in error && typeof (error as { status: unknown }).status === 'number'
-          ? (error as { status: number }).status
-          : 500;
-      const message =
-        error instanceof Error ? error.message : 'Failed to fetch monarch history.';
-      res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+      const { status, message } = extractErrorInfo(
+        error,
+        'Failed to fetch monarch history.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
@@ -100,44 +79,51 @@ CRITICAL INSTRUCTION: You must translate the information you find on the interne
         return;
       }
 
-      const ai = getGeminiClient();
-      const prompt = `Translate the following text into ${targetLanguage}. Maintain the original formatting and tone.\n\n${text}`;
-
-      const response = await ai.models.generateContent({
-        model: MODEL_NAME,
-        contents: prompt,
-      });
-
-      res.json({ text: response.text ?? '' });
+      const result = await translateMonarchText(text, targetLanguage);
+      res.json(result);
     } catch (error: unknown) {
       console.error('Error in /api/monarch/translate:', error);
-      const status =
-        typeof error === 'object' && error !== null && 'status' in error && typeof (error as { status: unknown }).status === 'number'
-          ? (error as { status: number }).status
-          : 500;
-      const message =
-        error instanceof Error ? error.message : 'Failed to translate content.';
-      res.status(status >= 400 && status < 600 ? status : 500).json({ error: message });
+      const { status, message } = extractErrorInfo(
+        error,
+        'Failed to translate content.'
+      );
+      res.status(status).json({ error: message });
     }
   });
 
-  if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+  const distPath = path.resolve(__dirname, 'dist');
+  const distIndexPath = path.join(distPath, 'index.html');
+  const shouldUseViteDev = isDevMode || !fs.existsSync(distIndexPath);
+
+  if (shouldUseViteDev) {
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } catch (err) {
+      if (fs.existsSync(distIndexPath)) {
+        app.use(express.static(distPath));
+        app.get('/{*splat}', (_req: Request, res: Response) => {
+          res.sendFile(distIndexPath);
+        });
+      } else {
+        throw err;
+      }
+    }
   } else {
-    const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath));
     app.get('/{*splat}', (_req: Request, res: Response) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(distIndexPath);
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://0.0.0.0:${PORT}`);
+    console.log(
+      `Server listening on http://0.0.0.0:${PORT} (${shouldUseViteDev ? 'dev' : 'production'})`
+    );
   });
 }
 
