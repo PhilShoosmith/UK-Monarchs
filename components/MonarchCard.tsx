@@ -120,6 +120,7 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
               alt={`Portrait of ${name}`} 
               className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
               loading="lazy"
+              referrerPolicy="no-referrer"
               key={displayImageUrl}
             />
           ) : (

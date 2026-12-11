@@ -67,7 +67,7 @@ export const allMonarchs: Monarch[] = [
     "reignEnd": 899,
     "context": "Saved England from Viking conquest at Edington, established the Danelaw, built fortified burhs and the navy, and revitalized literacy.",
     "title": "King of the Anglo-Saxons",
-    "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/King_Alfred.jpg/500px-King_Alfred.jpg",
+    "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/5/5c/Alfred_the_Great_-_Samuel_Woodforde.jpg",
     "coatOfArmsUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Arms_of_Edward_the_Confessor.svg/500px-Arms_of_Edward_the_Confessor.svg.png"
   },
   {
@@ -166,7 +166,7 @@ export const allMonarchs: Monarch[] = [
     "reignEnd": 1014,
     "context": "King of Denmark who invaded and conquered England in late 1013, driving Æthelred abroad before dying suddenly five weeks later.",
     "title": "King of Denmark and England",
-    "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/ee/Svend_Tvesk%C3%A6g_-_Sweyn_Forkbeard.jpg/500px-Svend_Tvesk%C3%A6g_-_Sweyn_Forkbeard.jpg",
+    "imageUrl": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Sweyn_Forkbeard_by_L._Fr%C3%B8lich_%28cropped%29.jpg",
     "coatOfArmsUrl": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/91/Raven_Banner.svg/500px-Raven_Banner.svg.png"
   },
   {
