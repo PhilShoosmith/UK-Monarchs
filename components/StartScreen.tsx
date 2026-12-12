@@ -312,7 +312,7 @@ const StartScreen: React.FC<StartScreenProps> = ({ onStart, monarchs, onShowInst
 
       <div className="z-10 flex flex-col items-center gap-6 w-full max-w-2xl px-4 mt-8 md:mt-0">
         {/* Main Content Card */}
-        <div className="relative text-center p-6 bg-slate-800/80 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-700 w-full max-w-lg mx-auto">
+        <div className="relative text-center p-4 sm:p-6 bg-slate-800/80 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-700 w-full max-w-lg mx-auto">
           <h1 className="text-3xl md:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500 mb-2 animate-fade-in-up">
             {t("UK Monarchs Timeline")}
           </h1>
@@ -320,50 +320,59 @@ const StartScreen: React.FC<StartScreenProps> = ({ onStart, monarchs, onShowInst
             {t("How well do you know your British monarchs?")}<br />
             {t("Choose your challenge to begin!")}
           </p>
-          <div className="mt-4 flex flex-col sm:flex-row gap-4 justify-center animate-fade-in-up animation-delay-400">
-            {/* Column 1: Info & Review */}
-            <div className="flex flex-col gap-3 w-full sm:w-48">
-              <h2 className="text-lg font-bold text-yellow-400 mb-1 border-b border-slate-600 pb-1">{t("Learn")}</h2>
+          <div
+            dir="ltr"
+            className="mt-4 grid grid-cols-2 gap-3 sm:gap-6 items-start animate-fade-in-up animation-delay-400"
+          >
+            {/* Column 1: Info & Review (Left) */}
+            <div className="flex flex-col gap-3 w-full">
+              <h2 dir="auto" className="text-lg font-bold text-yellow-400 mb-1 border-b border-slate-600 pb-1 text-center">{t("Learn")}</h2>
               <button
+                dir="auto"
                 onClick={onShowInstructions}
-                className="w-full px-4 py-2 text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50"
+                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
                 aria-label="Show game instructions"
               >
                 {t("How to Play")}
               </button>
               <button
+                dir="auto"
                 onClick={onReview}
-                className="w-full px-4 py-2 text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50"
+                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
                 aria-label="Review all monarchs"
               >
                 {t("Review Monarchs")}
               </button>
               <button
+                dir="auto"
                 onClick={onShowFamilyTree}
-                className="w-full px-4 py-2 text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-yellow-400/50"
+                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
               >
                 {t("Family Tree")}
               </button>
             </div>
 
-            {/* Column 2: Game Modes */}
-            <div className="flex flex-col gap-3 w-full sm:w-48">
-              <h2 className="text-lg font-bold text-blue-400 mb-1 border-b border-slate-600 pb-1">{t("Play")}</h2>
-               <button
+            {/* Column 2: Game Modes (Right) */}
+            <div className="flex flex-col gap-3 w-full">
+              <h2 dir="auto" className="text-lg font-bold text-blue-400 mb-1 border-b border-slate-600 pb-1 text-center">{t("Play")}</h2>
+              <button
+                dir="auto"
                 onClick={() => onStart('fact')}
-                className="w-full px-4 py-2 text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50"
+                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
               >
                 {t("Guess the Monarch")}
               </button>
               <button
+                dir="auto"
                 onClick={() => onStart('year')}
-                className="w-full px-4 py-2 text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50"
+                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
               >
                 {t("Guess the Year")}
               </button>
               <button
+                dir="auto"
                 onClick={() => onStart('monarch')}
-                className="w-full px-4 py-2 text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50"
+                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
               >
                 {t("Guess the Successor")}
               </button>
