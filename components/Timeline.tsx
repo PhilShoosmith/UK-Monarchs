@@ -1,6 +1,5 @@
-import React, { useState, useRef } from "react";
-// FIX: The type 'LastGuess' is not an exported member of '../types'. Replaced with 'LastYearGuess' which is the correct type for this component's props.
-import { LastYearGuess, Monarch } from "../types";
+import React, { useState, useRef, useMemo } from "react";
+import { EraFilter, LastYearGuess, Monarch } from "../types";
 import {
   TIMELINE_START_YEAR,
   TIMELINE_END_YEAR,
@@ -15,6 +14,11 @@ interface TimelineProps {
   disabled: boolean;
   lastGuess: LastYearGuess | null;
   allMonarchs: Monarch[];
+  startYear?: number;
+  endYear?: number;
+  yearTolerance?: number;
+  tickStep?: number;
+  activeEra?: EraFilter;
 }
 
 const periodToHouseMap: { [key: string]: string } = {
@@ -29,20 +33,24 @@ const Timeline: React.FC<TimelineProps> = ({
   onGuess,
   disabled,
   lastGuess,
-  allMonarchs,
+  startYear = TIMELINE_START_YEAR,
+  endYear = TIMELINE_END_YEAR,
+  yearTolerance = YEAR_TOLERANCE,
+  tickStep = 100,
+  activeEra = "all",
 }) => {
   const { t } = useTranslation();
   const timelineRef = useRef<HTMLDivElement>(null);
   const [hoverYear, setHoverYear] = useState<number | null>(null);
   const [hoveredMonarch, setHoveredMonarch] = useState<Monarch | null>(null);
 
-  const totalYears = TIMELINE_END_YEAR - TIMELINE_START_YEAR;
+  const totalYears = Math.max(1, endYear - startYear);
 
   const calculateYearFromX = (x: number) => {
-    if (!timelineRef.current) return 0;
+    if (!timelineRef.current) return startYear;
     const rect = timelineRef.current.getBoundingClientRect();
     const percentage = Math.max(0, Math.min(1, (x - rect.left) / rect.width));
-    return Math.round(TIMELINE_START_YEAR + percentage * totalYears);
+    return Math.round(startYear + percentage * totalYears);
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -77,30 +85,53 @@ const Timeline: React.FC<TimelineProps> = ({
   };
 
   const yearToPercentage = (year: number) => {
-    const boundedYear = Math.max(
-      TIMELINE_START_YEAR,
-      Math.min(TIMELINE_END_YEAR, year),
-    );
-    return ((boundedYear - TIMELINE_START_YEAR) / totalYears) * 100;
+    const boundedYear = Math.max(startYear, Math.min(endYear, year));
+    return ((boundedYear - startYear) / totalYears) * 100;
   };
 
-  const centuryMarkers = [];
-  for (let year = TIMELINE_START_YEAR; year <= TIMELINE_END_YEAR; year += 100) {
-    if (year % 100 === 0) centuryMarkers.push(year);
-  }
+  const visiblePeriods = useMemo(() => {
+    if (activeEra !== "all") {
+      const matched = HISTORICAL_PERIODS.find((p) => p.name === activeEra);
+      if (matched) {
+        return [{ ...matched, clampedStart: startYear, clampedEnd: endYear }];
+      }
+    }
+    return HISTORICAL_PERIODS.map((p) => ({
+      ...p,
+      clampedStart: Math.max(startYear, p.start),
+      clampedEnd: Math.min(endYear, p.end),
+    })).filter((p) => p.clampedEnd > p.clampedStart);
+  }, [activeEra, startYear, endYear]);
+
+  const tickMarkers = useMemo(() => {
+    const step = Math.max(10, tickStep);
+    const firstTick = Math.ceil(startYear / step) * step;
+    const markers: number[] = [];
+    for (let year = firstTick; year <= endYear; year += step) {
+      markers.push(year);
+    }
+    return markers;
+  }, [startYear, endYear, tickStep]);
+
+  const toleranceLeftPct = lastGuess
+    ? yearToPercentage(lastGuess.correctYear - yearTolerance)
+    : 0;
+  const toleranceRightPct = lastGuess
+    ? yearToPercentage(lastGuess.correctYear + yearTolerance)
+    : 0;
 
   return (
     <div className="w-full py-3 sm:py-4 px-2 sm:px-4 relative">
       {/* Historical Periods Background */}
       <div className="relative mb-3 w-full h-10 flex items-center rounded-lg overflow-hidden border border-slate-700">
-        {HISTORICAL_PERIODS.map((period) => (
+        {visiblePeriods.map((period) => (
           <div
             key={period.name}
             className={`h-full flex items-center justify-center gap-1 sm:gap-2 px-1 sm:px-2 overflow-hidden ${period.color}`}
             style={{
               position: "absolute",
-              left: `${yearToPercentage(period.start)}%`,
-              width: `${yearToPercentage(period.end) - yearToPercentage(period.start)}%`,
+              left: `${yearToPercentage(period.clampedStart)}%`,
+              width: `${yearToPercentage(period.clampedEnd) - yearToPercentage(period.clampedStart)}%`,
             }}
           >
             <HouseIcon
@@ -111,6 +142,7 @@ const Timeline: React.FC<TimelineProps> = ({
               className={`text-xs sm:text-sm font-semibold opacity-80 select-none truncate ${period.textColor}`}
             >
               {t(period.name)}
+              {activeEra !== "all" ? ` (${period.start}–${period.end >= 2026 ? t("Present") : period.end})` : ""}
             </span>
           </div>
         ))}
@@ -128,20 +160,20 @@ const Timeline: React.FC<TimelineProps> = ({
       >
         {/* Wrapper for color segments to enforce rounded corners */}
         <div className="absolute inset-0 rounded-full overflow-hidden">
-          {HISTORICAL_PERIODS.map((period) => (
+          {visiblePeriods.map((period) => (
             <div
               key={period.name}
               aria-hidden="true"
               className={`absolute top-0 bottom-0 h-full ${period.timelineColor}`}
               style={{
-                left: `${yearToPercentage(period.start)}%`,
-                width: `${yearToPercentage(period.end) - yearToPercentage(period.start)}%`,
+                left: `${yearToPercentage(period.clampedStart)}%`,
+                width: `${yearToPercentage(period.clampedEnd) - yearToPercentage(period.clampedStart)}%`,
               }}
             />
           ))}
         </div>
 
-        {/* Hover Details (Triggered if set somehow, though dots are removed) */}
+        {/* Hover Details */}
         <div
           className="absolute top-0 left-0 w-full h-full"
           onMouseLeave={() => setHoveredMonarch(null)}
@@ -154,10 +186,8 @@ const Timeline: React.FC<TimelineProps> = ({
                 width: `${Math.max(0.5, yearToPercentage(hoveredMonarch.reignEnd ?? new Date().getFullYear()) - yearToPercentage(hoveredMonarch.reignStart))}%`,
               }}
             >
-              {/* Reign Duration Bar */}
               <div className="absolute top-1/2 -translate-y-1/2 h-3 bg-yellow-400/50 rounded-full w-full animate-fade-in"></div>
 
-              {/* Portrait and Info Box */}
               <div className="absolute bottom-full mb-3 left-0 -translate-x-1/2 ml-1">
                 <div className="p-2 bg-slate-800 border border-slate-700 rounded-lg shadow-lg flex items-center gap-3 w-max max-w-xs animate-fade-in-up">
                   {hoveredMonarch.imageUrl ? (
@@ -166,6 +196,9 @@ const Timeline: React.FC<TimelineProps> = ({
                       alt={hoveredMonarch.name}
                       className="w-14 h-14 object-cover rounded-md border-2 border-slate-600"
                       referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
                     />
                   ) : (
                     <div className="w-14 h-14 bg-slate-700 rounded-md flex items-center justify-center">
@@ -189,7 +222,7 @@ const Timeline: React.FC<TimelineProps> = ({
           )}
         </div>
 
-        {hoverYear && !disabled && (
+        {hoverYear !== null && !disabled && (
           <div
             className="absolute top-1/2 -translate-y-1/2 pointer-events-none z-20"
             style={{ left: `${yearToPercentage(hoverYear)}%` }}
@@ -207,8 +240,8 @@ const Timeline: React.FC<TimelineProps> = ({
             <div
               className="absolute top-1/2 -translate-y-1/2 h-5 bg-green-500/30 rounded-full animate-pop-in-marker border border-green-500/50"
               style={{
-                left: `${yearToPercentage(lastGuess.correctYear - YEAR_TOLERANCE)}%`,
-                width: `${((YEAR_TOLERANCE * 2) / totalYears) * 100}%`,
+                left: `${toleranceLeftPct}%`,
+                width: `${Math.max(1, toleranceRightPct - toleranceLeftPct)}%`,
               }}
             />
 
@@ -239,9 +272,9 @@ const Timeline: React.FC<TimelineProps> = ({
         )}
       </div>
 
-      {/* Century Markers */}
+      {/* Adaptive Tick Markers */}
       <div className="mt-4 w-full h-6 relative">
-        {centuryMarkers.map((year) => (
+        {tickMarkers.map((year) => (
           <div
             key={year}
             className="absolute top-0"

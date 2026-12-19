@@ -22,6 +22,7 @@ const getPeriodForMonarch = (monarch: Monarch): string | null => {
 const ReviewScreen: React.FC<ReviewScreenProps> = ({ monarchs, onExit, onLearnMore, onShowFamilyTree }) => {
   const { t } = useTranslation();
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
+  const [failedPortraits, setFailedPortraits] = useState<Record<number, boolean>>({});
   const [filters, setFilters] = useState({
     name: '',
     startYear: '',
@@ -138,17 +139,28 @@ const ReviewScreen: React.FC<ReviewScreenProps> = ({ monarchs, onExit, onLearnMo
                         onClick={() => onLearnMore(monarch)}
                         className="w-72 flex-shrink-0 p-4 bg-slate-800/80 backdrop-blur-sm rounded-xl shadow-lg border border-slate-700 flex flex-col transition-all duration-300 hover:!scale-105 hover:!border-blue-500 cursor-pointer"
                       >
-                        {monarch.imageUrl ? (
+                        {monarch.imageUrl && !failedPortraits[monarch.id] ? (
                           <img
                               src={monarch.imageUrl}
                               alt={`Portrait of ${monarch.name}`}
                               className="w-full h-48 object-contain rounded-md mb-3 bg-slate-700"
                               loading="lazy"
                               referrerPolicy="no-referrer"
+                              onError={() => setFailedPortraits(prev => ({ ...prev, [monarch.id]: true }))}
                           />
                         ) : (
-                          <div className="w-full h-48 bg-slate-700 rounded-md mb-3 flex items-center justify-center text-slate-400">
-                              {t("No Portrait")}
+                          <div className="w-full h-48 bg-slate-700/80 rounded-md mb-3 flex flex-col items-center justify-center gap-2 text-slate-400 p-3">
+                              {monarch.coatOfArmsUrl ? (
+                                <img
+                                  src={monarch.coatOfArmsUrl}
+                                  alt={t("Royal Coat of Arms")}
+                                  className="w-20 h-20 object-contain opacity-80"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <span className="text-4xl" aria-hidden="true">👑</span>
+                              )}
+                              <span className="text-xs">{t("No Portrait")}</span>
                           </div>
                         )}
                         <h3 className="text-xl font-bold text-white text-center">{t(monarch.name)}</h3>

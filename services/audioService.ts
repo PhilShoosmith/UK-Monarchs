@@ -5,9 +5,13 @@ class AudioService {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const storedMute = localStorage.getItem('royal_timeline_sound_muted');
-      if (storedMute !== null) {
-        this.muted = storedMute === 'true';
+      try {
+        const storedMute = localStorage.getItem('royal_timeline_sound_muted');
+        if (storedMute !== null) {
+          this.muted = storedMute === 'true';
+        }
+      } catch {
+        // Ignore storage errors in restricted/sandboxed iframe contexts
       }
     }
   }
@@ -37,7 +41,11 @@ class AudioService {
   public setMuted(mute: boolean) {
     this.muted = mute;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('royal_timeline_sound_muted', String(mute));
+      try {
+        localStorage.setItem('royal_timeline_sound_muted', String(mute));
+      } catch {
+        // Ignore storage errors in restricted/sandboxed iframe contexts
+      }
     }
   }
 

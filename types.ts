@@ -14,6 +14,23 @@ export type GameState = 'start' | 'playing' | 'feedback' | 'end' | 'review' | 'p
 
 export type GameMode = 'year' | 'monarch' | 'fact';
 
+export type EraFilter =
+  | 'all'
+  | 'Anglo-Saxon & Danish'
+  | 'Norman & Plantagenet'
+  | 'Tudor'
+  | 'Stuart'
+  | 'Hanover & Windsor';
+
+export type RoundLength = 5 | 10 | 20 | 'endless';
+
+export interface GameOptions {
+  era: EraFilter;
+  roundLength: RoundLength;
+  isDailyChallenge?: boolean;
+  practiceMonarchs?: Monarch[];
+}
+
 export interface ScoreEntry {
   name: string;
   score: number;
@@ -52,3 +69,40 @@ export interface LastFactGuess {
 }
 
 export type AnyLastGuess = LastYearGuess | LastMonarchGuess | LastFactGuess;
+
+export interface RoundResult {
+  monarch: Monarch;
+  guess: AnyLastGuess;
+}
+
+export interface ModePersonalBest {
+  bestScore: number;
+  bestTotal: number;
+  bestAccuracy: number;
+  bestStreak: number;
+  gamesPlayed: number;
+}
+
+export interface EraMasteryStats {
+  gamesPlayed: number;
+  correct: number;
+  attempted: number;
+  bestScore: number;
+  bestTotal: number;
+  bestAccuracy: number;
+  masteredMonarchIds: number[];
+}
+
+export interface PlayerProgress {
+  dailyStreak: number;
+  bestDailyStreak: number;
+  lastDailyDate: string | null;
+  dailyCompletedDate: string | null;
+  dailyBestScore: number | null;
+  bestAnswerStreak: number;
+  totalGamesPlayed: number;
+  totalCorrect: number;
+  totalAnswered: number;
+  personalBests: Record<GameMode, ModePersonalBest>;
+  eraMastery: Record<EraFilter, EraMasteryStats>;
+}

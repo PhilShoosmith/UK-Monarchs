@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="UK Monarchs Timeline">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b"/>
+      <stop offset="55%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="velvetGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#b91c1c"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bgGrad)"/>
+  <rect x="24" y="24" width="464" height="464" rx="76" fill="none" stroke="url(#goldGrad)" stroke-width="6" stroke-opacity="0.45"/>
+  <!-- Royal Velvet Cap -->
+  <path d="M138 308 C144 228 200 186 256 186 C312 186 368 228 374 308 Z" fill="url(#velvetGrad)"/>
+  <!-- Crown Arches -->
+  <path d="M134 316 C126 218 190 162 256 162 C322 162 386 218 378 316" fill="none" stroke="url(#goldGrad)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M256 154 L256 316" stroke="url(#goldGrad)" stroke-width="16" stroke-linecap="round"/>
+  <!-- Monde and Cross at Top -->
+  <circle cx="256" cy="144" r="18" fill="url(#goldGrad)"/>
+  <rect x="248" y="88" width="16" height="46" rx="4" fill="url(#goldGrad)"/>
+  <rect x="234" y="102" width="44" height="16" rx="4" fill="url(#goldGrad)"/>
+  <!-- Crown Rim & Fleur-de-lis Spikes -->
+  <path d="M116 316 L136 226 L196 276 L256 206 L316 276 L376 226 L396 316 Z" fill="url(#goldGrad)"/>
+  <rect x="116" y="310" width="280" height="50" rx="14" fill="url(#goldGrad)"/>
+  <rect x="128" y="324" width="256" height="22" rx="8" fill="#0f172a" fill-opacity="0.35"/>
+  <!-- Jewels -->
+  <circle cx="164" cy="335" r="8" fill="#38bdf8"/>
+  <circle cx="210" cy="335" r="9" fill="#ef4444"/>
+  <circle cx="256" cy="335" r="11" fill="#fde047"/>
+  <circle cx="302" cy="335" r="9" fill="#ef4444"/>
+  <circle cx="348" cy="335" r="8" fill="#38bdf8"/>
+  <!-- Timeline Accent Bar -->
+  <line x1="126" y1="396" x2="386" y2="396" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" stroke-opacity="0.8"/>
+  <circle cx="166" cy="396" r="8" fill="#fde047"/>
+  <circle cx="256" cy="396" r="10" fill="#fde047"/>
+  <circle cx="346" cy="396" r="8" fill="#fde047"/>
+</svg>

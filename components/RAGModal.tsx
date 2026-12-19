@@ -1,18 +1,33 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface RAGModalProps {
   isOpen: boolean;
   isLoading: boolean;
-  isTranslating?: boolean;
   content: { title: string; text: string; imageUrl?: string; } | null;
   sources: { uri: string; title: string }[];
   onClose: () => void;
-  onTranslate?: () => void;
 }
 
-const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, isTranslating, content, sources, onClose, onTranslate }) => {
-  const { t, i18n } = useTranslation();
+const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, content, sources, onClose }) => {
+  const { t } = useTranslation();
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [content?.imageUrl]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
@@ -29,11 +44,13 @@ const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, isTranslating, c
       >
         <header className="p-4 border-b border-slate-700 flex justify-between items-center flex-shrink-0">
           <div className="flex items-center gap-4">
-            {content?.imageUrl && (
+            {content?.imageUrl && !imageFailed && (
               <img 
                 src={content.imageUrl} 
                 alt={content.title} 
                 className="w-16 h-20 object-cover object-top rounded-md shadow-md border border-slate-600"
+                referrerPolicy="no-referrer"
+                onError={() => setImageFailed(true)}
               />
             )}
             <div className="flex items-center gap-3 flex-wrap">

@@ -1,6 +1,6 @@
 
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AnyLastGuess, Monarch } from '../types';
 import { useTranslation, Trans } from 'react-i18next';
 
@@ -10,11 +10,42 @@ interface FeedbackProps {
   monarch: Monarch;
   allMonarchs: Monarch[];
   onLearnMore: (monarch: Monarch) => void;
+  onShowFamilyTree: (monarch: Monarch) => void;
   onStop: () => void;
+  isEndless?: boolean;
+  onFinishEndless?: () => void;
+  disableShortcuts?: boolean;
 }
 
-const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearnMore, allMonarchs, onStop }) => {
+const Feedback: React.FC<FeedbackProps> = ({
+  lastGuess,
+  onNext,
+  monarch,
+  onLearnMore,
+  onShowFamilyTree,
+  allMonarchs,
+  onStop,
+  isEndless = false,
+  onFinishEndless,
+  disableShortcuts = false,
+}) => {
   const { t } = useTranslation();
+
+  useEffect(() => {
+    if (disableShortcuts) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a') {
+        return;
+      }
+      e.preventDefault();
+      onNext();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onNext, disableShortcuts]);
 
   const renderFeedbackContent = () => {
     if (lastGuess.type === 'year') {
@@ -57,14 +88,16 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
       const { isCorrect, correctMonarchId, guessedMonarchId, timedOut } = lastGuess;
       const correctMonarch = allMonarchs.find(m => m.id === correctMonarchId);
       const guessedMonarch = allMonarchs.find(m => m.id === guessedMonarchId);
+      const translatedCorrectName = correctMonarch?.name ? t(correctMonarch.name) : t('Unknown');
+      const translatedGuessedName = guessedMonarch?.name ? t(guessedMonarch.name) : t('an unknown monarch');
 
       if (timedOut) {
          return (
           <div>
             <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Time's Up!")}</h3>
             <p className="text-slate-300">
-              <Trans i18nKey="The correct successor was <1>{{name}}</1>." values={{ name: correctMonarch?.name || 'Unknown' }}>
-                The correct successor was <span className="font-bold text-white">{{name: correctMonarch?.name || 'Unknown'}}</span>.
+              <Trans i18nKey="The correct successor was <1>{{name}}</1>." values={{ name: translatedCorrectName }}>
+                The correct successor was <span className="font-bold text-white">{{name: translatedCorrectName}}</span>.
               </Trans>
             </p>
           </div>
@@ -75,7 +108,7 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
           <div>
             <h3 className="text-3xl font-bold text-green-400 mb-2">{t("Correct!")}</h3>
             <p className="text-slate-300">
-              {t("{{name}} was indeed the next monarch.", { name: correctMonarch?.name })}
+              {t("{{name}} was indeed the next monarch.", { name: translatedCorrectName })}
             </p>
           </div>
         );
@@ -84,8 +117,8 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
         <div>
           <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Not Quite!")}</h3>
           <p className="text-slate-300">
-            <Trans i18nKey="You guessed {{guessedName}}, but the correct successor was <1>{{correctName}}</1>." values={{ guessedName: guessedMonarch?.name || 'an unknown monarch', correctName: correctMonarch?.name || 'Unknown' }}>
-              You guessed {{guessedName: guessedMonarch?.name || 'an unknown monarch'}}, but the correct successor was <span className="font-bold text-white">{{correctName: correctMonarch?.name || 'Unknown'}}</span>.
+            <Trans i18nKey="You guessed {{guessedName}}, but the correct successor was <1>{{correctName}}</1>." values={{ guessedName: translatedGuessedName, correctName: translatedCorrectName }}>
+              You guessed {{guessedName: translatedGuessedName}}, but the correct successor was <span className="font-bold text-white">{{correctName: translatedCorrectName}}</span>.
             </Trans>
           </p>
         </div>
@@ -96,14 +129,16 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
       const { isCorrect, correctMonarchId, guessedMonarchId, timedOut } = lastGuess;
       const correctMonarch = allMonarchs.find(m => m.id === correctMonarchId);
       const guessedMonarch = allMonarchs.find(m => m.id === guessedMonarchId);
+      const translatedCorrectName = correctMonarch?.name ? t(correctMonarch.name) : t('Unknown');
+      const translatedGuessedName = guessedMonarch?.name ? t(guessedMonarch.name) : t('an unknown monarch');
 
       if (timedOut) {
          return (
           <div>
             <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Time's Up!")}</h3>
             <p className="text-slate-300">
-              <Trans i18nKey="The correct monarch was <1>{{name}}</1>." values={{ name: correctMonarch?.name || 'Unknown' }}>
-                The correct monarch was <span className="font-bold text-white">{{name: correctMonarch?.name || 'Unknown'}}</span>.
+              <Trans i18nKey="The correct monarch was <1>{{name}}</1>." values={{ name: translatedCorrectName }}>
+                The correct monarch was <span className="font-bold text-white">{{name: translatedCorrectName}}</span>.
               </Trans>
             </p>
           </div>
@@ -114,7 +149,7 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
           <div>
             <h3 className="text-3xl font-bold text-green-400 mb-2">{t("Correct!")}</h3>
             <p className="text-slate-300">
-              {t("{{name}} is the right answer. Well done!", { name: correctMonarch?.name })}
+              {t("{{name}} is the right answer. Well done!", { name: translatedCorrectName })}
             </p>
           </div>
         );
@@ -123,8 +158,8 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
         <div>
           <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Not Quite!")}</h3>
           <p className="text-slate-300">
-            <Trans i18nKey="You guessed {{guessedName}}, but the correct monarch was <1>{{correctName}}</1>." values={{ guessedName: guessedMonarch?.name || 'an unknown monarch', correctName: correctMonarch?.name || 'Unknown' }}>
-              You guessed {{guessedName: guessedMonarch?.name || 'an unknown monarch'}}, but the correct monarch was <span className="font-bold text-white">{{correctName: correctMonarch?.name || 'Unknown'}}</span>.
+            <Trans i18nKey="You guessed {{guessedName}}, but the correct monarch was <1>{{correctName}}</1>." values={{ guessedName: translatedGuessedName, correctName: translatedCorrectName }}>
+              You guessed {{guessedName: translatedGuessedName}}, but the correct monarch was <span className="font-bold text-white">{{correctName: translatedCorrectName}}</span>.
             </Trans>
           </p>
         </div>
@@ -144,16 +179,19 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
         </p>
       </div>
 
-      <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4 flex-wrap">
+      <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 flex-wrap">
         <button
           onClick={onNext}
-          className="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50"
+          className="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 inline-flex items-center justify-center gap-2"
         >
-          {t("Next Monarch")}
+          <span>{t("Next Monarch")}</span>
+          <kbd className="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-800/80 border border-blue-400/30 text-blue-100">
+            ↵
+          </kbd>
         </button>
         <button
           onClick={() => onLearnMore(monarch)}
-          className="w-full sm:w-auto px-6 py-2 bg-green-400 text-black font-bold rounded-lg hover:bg-green-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-green-400/50 flex items-center justify-center gap-2"
+          className="w-full sm:w-auto px-5 py-2 bg-green-400 text-black font-bold rounded-lg hover:bg-green-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-green-400/50 flex items-center justify-center gap-2"
           aria-label={t("Learn More")}
         >
           <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
@@ -162,15 +200,32 @@ const Feedback: React.FC<FeedbackProps> = ({ lastGuess, onNext, monarch, onLearn
           {t("Learn More")}
         </button>
         <button
-          onClick={onStop}
-          className="w-full sm:w-auto px-6 py-2 bg-red-700 text-white font-semibold rounded-lg hover:bg-red-800 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-red-500/50 flex items-center justify-center gap-2"
-          aria-label={t("Stop Game")}
+          onClick={() => onShowFamilyTree(monarch)}
+          className="w-full sm:w-auto px-5 py-2 bg-amber-400 text-slate-950 font-bold rounded-lg hover:bg-amber-300 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-amber-400/50 flex items-center justify-center gap-1.5"
+          aria-label={t("Family Tree")}
         >
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-             <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.293 6.293a1 1 0 011.414 0L12 7.586l1.293-1.293a1 1 0 111.414 1.414L13.414 9l1.293 1.293a1 1 0 01-1.414 1.414L12 10.414l-1.293 1.293a1 1 0 01-1.414-1.414L10.586 9 9.293 7.707a1 1 0 010-1.414z" clipRule="evenodd" />
-          </svg>
-          {t("Stop Game")}
+          <span aria-hidden="true">👑</span>
+          <span>{t("Family Tree")}</span>
         </button>
+        {isEndless && onFinishEndless ? (
+          <button
+            onClick={onFinishEndless}
+            className="w-full sm:w-auto px-5 py-2 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-purple-500/50"
+          >
+            {t("Finish & Review", "Finish & Review")}
+          </button>
+        ) : (
+          <button
+            onClick={onStop}
+            className="w-full sm:w-auto px-5 py-2 bg-red-700 text-white font-semibold rounded-lg hover:bg-red-800 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-red-500/50 flex items-center justify-center gap-2"
+            aria-label={t("Stop Game")}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+               <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.293 6.293a1 1 0 011.414 0L12 7.586l1.293-1.293a1 1 0 111.414 1.414L13.414 9l1.293 1.293a1 1 0 01-1.414 1.414L12 10.414l-1.293 1.293a1 1 0 01-1.414-1.414L10.586 9 9.293 7.707a1 1 0 010-1.414z" clipRule="evenodd" />
+            </svg>
+            {t("Stop Game")}
+          </button>
+        )}
       </div>
     </div>
   );

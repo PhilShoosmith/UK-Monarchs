@@ -177,9 +177,13 @@ class SoundEffectsEngine {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('uk_monarchs_sound_muted');
-      if (saved !== null) {
-        this.isMuted = saved === 'true';
+      try {
+        const saved = localStorage.getItem('uk_monarchs_sound_muted');
+        if (saved !== null) {
+          this.isMuted = saved === 'true';
+        }
+      } catch {
+        // Ignore storage errors in restricted/sandboxed iframe contexts
       }
 
       this.initWaveforms();
@@ -255,7 +259,11 @@ class SoundEffectsEngine {
   public setMuted(muted: boolean): void {
     this.isMuted = muted;
     if (typeof window !== 'undefined') {
-      localStorage.setItem('uk_monarchs_sound_muted', muted ? 'true' : 'false');
+      try {
+        localStorage.setItem('uk_monarchs_sound_muted', muted ? 'true' : 'false');
+      } catch {
+        // Ignore storage errors in restricted/sandboxed iframe contexts
+      }
     }
   }
 

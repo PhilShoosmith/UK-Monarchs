@@ -1,21 +1,37 @@
 import React from 'react';
 import { ROUND_DURATION_SECONDS } from '../constants';
 import { useTranslation } from 'react-i18next';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Volume2, VolumeX, Flame } from 'lucide-react';
 
 interface ScoreboardProps {
   score: number;
   incorrect: number;
   round: number;
-  totalRounds: number;
+  totalRounds: number | 'endless';
   timeLeft: number;
+  roundDuration?: number;
   isAdmin: boolean;
   isMuted?: boolean;
   onToggleMute?: () => void;
   title?: string;
+  subtitle?: string;
+  streak?: number;
 }
 
-const Scoreboard: React.FC<ScoreboardProps> = ({ score, incorrect, round, totalRounds, timeLeft, isAdmin, isMuted, onToggleMute, title }) => {
+const Scoreboard: React.FC<ScoreboardProps> = ({
+  score,
+  incorrect,
+  round,
+  totalRounds,
+  timeLeft,
+  roundDuration = ROUND_DURATION_SECONDS,
+  isAdmin,
+  isMuted,
+  onToggleMute,
+  title,
+  subtitle,
+  streak = 0,
+}) => {
   const { t } = useTranslation();
   const isLowTime = timeLeft <= 5;
   const timerColor = isLowTime ? 'text-red-500' : 'text-yellow-300';
@@ -23,14 +39,15 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ score, incorrect, round, totalR
   // SVG Circle calculations
   const radius = 40;
   const circumference = 2 * Math.PI * radius;
-  const progress = timeLeft / ROUND_DURATION_SECONDS;
+  const safeDuration = Math.max(1, roundDuration);
+  const progress = Math.max(0, Math.min(1, timeLeft / safeDuration));
   const strokeDashoffset = circumference - progress * circumference;
 
   return (
     <div className="fixed top-0 left-0 right-0 bg-slate-900/90 backdrop-blur-md py-1.5 sm:py-2 px-3 sm:px-6 z-50 border-b border-slate-700/80 shadow-xl">
       <div className="max-w-7xl mx-auto grid grid-cols-3 items-center">
-        {/* Left Section: Score */}
-        <div className="flex items-center gap-3 sm:gap-6 text-slate-300">
+        {/* Left Section: Score & Streak */}
+        <div className="flex items-center gap-3 sm:gap-5 text-slate-300">
           <div className="flex flex-col items-center">
             <span className="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-bold">{t("Correct")}</span>
             <span className="text-green-400 font-bold text-lg sm:text-2xl leading-tight">{score}</span>
@@ -39,13 +56,21 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ score, incorrect, round, totalR
             <span className="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-bold">{t("Wrong")}</span>
             <span className="text-red-400 font-bold text-lg sm:text-2xl leading-tight">{incorrect}</span>
           </div>
+          {streak >= 2 && (
+            <div className="hidden sm:flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-bold animate-fade-in">
+              <Flame className="w-3.5 h-3.5" />
+              <span>{streak}</span>
+            </div>
+          )}
         </div>
 
         {/* Middle Section: Title & Stopwatch Timer */}
         <div className="flex flex-col items-center justify-center">
           {title && (
             <div className="text-center mb-0.5 leading-tight">
-              <span className="text-[9px] sm:text-[11px] uppercase tracking-widest text-slate-400 font-semibold">{t("UK Monarchs Timeline")}</span>
+              <span className="text-[9px] sm:text-[11px] uppercase tracking-widest text-slate-400 font-semibold">
+                {subtitle || t("UK Monarchs Timeline")}
+              </span>
               <h1 className="text-xs sm:text-sm font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-sky-300 to-indigo-300">
                 {t(title)}
               </h1>
@@ -96,7 +121,7 @@ const Scoreboard: React.FC<ScoreboardProps> = ({ score, incorrect, round, totalR
             <span className="text-[10px] sm:text-xs uppercase tracking-wider text-slate-400 font-bold">{t("Progress")}</span>
             <div className="text-center leading-tight">
               <span className="text-white font-bold text-xl sm:text-2xl">{round}</span>
-              <span className="text-slate-500 text-xs sm:text-sm ml-1">/ {totalRounds}</span>
+              <span className="text-slate-500 text-xs sm:text-sm ml-1">/ {totalRounds === 'endless' ? '∞' : totalRounds}</span>
             </div>
           </div>
           {onToggleMute && (

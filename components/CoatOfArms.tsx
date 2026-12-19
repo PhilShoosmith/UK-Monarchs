@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface CoatOfArmsProps {
@@ -11,6 +11,11 @@ interface CoatOfArmsProps {
 const CoatOfArms: React.FC<CoatOfArmsProps> = ({ className, imageUrl, isAdmin, onImageUpload }) => {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
 
   const handleUploadClick = (e: React.MouseEvent) => {
     if (!isAdmin || !onImageUpload) return;
@@ -39,11 +44,13 @@ const CoatOfArms: React.FC<CoatOfArmsProps> = ({ className, imageUrl, isAdmin, o
       role={isAdmin ? "button" : undefined}
       aria-label={isAdmin ? t("Change coat of arms image") : undefined}
     >
-      {imageUrl ? (
+      {imageUrl && !imageFailed ? (
         <img
           src={imageUrl}
           alt={t("Royal Coat of Arms")}
           className={`w-full h-full object-contain ${isAdmin ? 'cursor-pointer' : ''}`}
+          referrerPolicy="no-referrer"
+          onError={() => setImageFailed(true)}
           key={imageUrl} // Force re-render on image change
         />
       ) : (

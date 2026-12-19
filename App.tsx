@@ -1,24 +1,37 @@
-import React, { useState, useCallback, useEffect, useRef, useMemo } from 'react';
-import { Monarch, GameState, AnyLastGuess, GameMode } from './types';
-import { getGameMonarchs, allMonarchs, getSuccessorGameMonarchs } from './services/gameService';
-import { ROUNDS_PER_GAME, YEAR_TOLERANCE, ROUND_DURATION_SECONDS, HISTORICAL_PERIODS } from './constants';
+import React, { useState, useCallback, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
+import { Monarch, GameState, AnyLastGuess, GameMode, EraFilter, RoundLength, GameOptions, RoundResult, PlayerProgress } from './types';
+import { getGameMonarchs, allMonarchs, getSuccessorGameMonarchs, getDailyChallengeMonarchs, filterMonarchsByEra } from './services/gameService';
+import { loadProgress, recordCompletedGame, resetProgress, getTodayDateKey } from './services/progressService';
+import { ROUNDS_PER_GAME, YEAR_TOLERANCE, ROUND_DURATION_SECONDS, HISTORICAL_PERIODS, getEraGameplayConfig } from './constants';
 import StartScreen from './components/StartScreen';
 import Scoreboard from './components/Scoreboard';
 import MonarchCard from './components/MonarchCard';
 import Timeline from './components/Timeline';
 import Feedback from './components/Feedback';
-import EndScreen from './components/EndScreen';
-import RAGModal from './components/RAGModal';
 import Confetti from './components/Confetti';
 import NextMonarchGuesser from './components/NextMonarchGuesser';
 import MonarchGuesser from './components/MonarchGuesser';
-import ReviewScreen from './components/ReviewScreen';
-import PrivacyPolicy from './components/PrivacyPolicy';
-import TermsOfService from './components/TermsOfService';
-import HallOfFame from './components/HallOfFame';
-import FamilyTree from './components/FamilyTree';
+import OfflineIndicator from './components/OfflineIndicator';
 import { audioService } from './services/audioService';
 import HistoricalTimelinesApps from './components/HistoricalTimelinesApps';
+
+const EndScreen = lazy(() => import('./components/EndScreen'));
+const RAGModal = lazy(() => import('./components/RAGModal'));
+const ReviewScreen = lazy(() => import('./components/ReviewScreen'));
+const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
+const TermsOfService = lazy(() => import('./components/TermsOfService'));
+const HallOfFame = lazy(() => import('./components/HallOfFame'));
+const FamilyTree = lazy(() => import('./components/FamilyTree'));
+const ProgressModal = lazy(() => import('./components/ProgressModal'));
+
+const ScreenLoader: React.FC = () => (
+  <div className="w-full min-h-screen flex items-center justify-center bg-slate-900 text-slate-300">
+    <div className="flex flex-col items-center gap-3">
+      <div className="w-9 h-9 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+      <p className="text-sm tracking-wide text-slate-400">Loading…</p>
+    </div>
+  </div>
+);
 
 interface GroundingSource {
   uri: string;
@@ -77,6 +90,19 @@ import { useTranslation } from 'react-i18next';
 
 const InstructionsModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => {
   const { t } = useTranslation();
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
@@ -179,10 +205,34 @@ const App: React.FC = () => {
   
   useEffect(() => {
     document.documentElement.dir = i18n.language?.startsWith('ar') ? 'rtl' : 'ltr';
+    document.documentElement.lang = i18n.language || 'en';
   }, [i18n.language]);
+
+  // Keep canonical link and og:url synchronized with the live deployment URL
+  useEffect(() => {
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+
+    let ogUrlMeta = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (!ogUrlMeta) {
+      ogUrlMeta = document.createElement('meta');
+      ogUrlMeta.setAttribute('property', 'og:url');
+      document.head.appendChild(ogUrlMeta);
+    }
+    ogUrlMeta.content = canonicalUrl;
+  }, []);
 
   const [gameState, setGameState] = useState<GameState>('start');
   const [gameMode, setGameMode] = useState<GameMode>('year');
+  const [selectedEra, setSelectedEra] = useState<EraFilter>('all');
+  const [selectedRoundLength, setSelectedRoundLength] = useState<RoundLength>(10);
+  const [activeGameOptions, setActiveGameOptions] = useState<GameOptions>({ era: 'all', roundLength: 10 });
   const [allMonarchsData, setAllMonarchsData] = useState<Monarch[]>(allMonarchs);
   const [gameMonarchIds, setGameMonarchIds] = useState<number[]>([]);
   
@@ -190,6 +240,11 @@ const App: React.FC = () => {
   const [score, setScore] = useState<number>(0);
   const [totalTimeLeft, setTotalTimeLeft] = useState<number>(0);
   const [lastGuess, setLastGuess] = useState<AnyLastGuess | null>(null);
+  const [roundResults, setRoundResults] = useState<RoundResult[]>([]);
+  const [currentStreak, setCurrentStreak] = useState<number>(0);
+  const [maxRunStreak, setMaxRunStreak] = useState<number>(0);
+  const [progress, setProgress] = useState<PlayerProgress>(() => loadProgress());
+  const [isNewPersonalBest, setIsNewPersonalBest] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(ROUND_DURATION_SECONDS);
   const [typedYear, setTypedYear] = useState<string>('');
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
@@ -197,6 +252,9 @@ const App: React.FC = () => {
   const timerIdRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const timeLeftRef = useRef<number>(timeLeft);
+  const currentStreakRef = useRef<number>(0);
+  const maxRunStreakRef = useRef<number>(0);
+  const roundResultsRef = useRef<RoundResult[]>([]);
 
   const [stagedPortraitChanges, setStagedPortraitChanges] = useState<Record<number, string>>({});
   const [stagedCoatOfArmsChanges, setStagedCoatOfArmsChanges] = useState<Record<number, string>>({});
@@ -208,11 +266,16 @@ const App: React.FC = () => {
   const [ragContent, setRagContent] = useState<{ title: string; text: string; imageUrl?: string; } | null>(null);
   const [ragSources, setRagSources] = useState<GroundingSource[]>([]);
   const [isRagLoading, setIsRagLoading] = useState<boolean>(false);
-  const [isRagTranslating, setIsRagTranslating] = useState<boolean>(false);
 
   const [isInstructionsOpen, setIsInstructionsOpen] = useState<boolean>(false);
+  const [isProgressOpen, setIsProgressOpen] = useState<boolean>(false);
   const [showConfetti, setShowConfetti] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useState<boolean>(() => audioService.isMuted());
+
+  const activeEraConfig = useMemo(
+    () => getEraGameplayConfig(activeGameOptions.era),
+    [activeGameOptions.era]
+  );
 
   const handleToggleMute = useCallback(() => {
     const next = audioService.toggleMute();
@@ -237,25 +300,92 @@ const App: React.FC = () => {
     }
   }, []);
 
-  const startGame = useCallback((mode: GameMode) => {
+  const startGame = useCallback((mode: GameMode, options?: GameOptions) => {
     audioService.init();
     audioService.stopTimerAudio();
     setShowConfetti(false);
     setGameMode(mode);
-    const gameMonarchs = mode === 'monarch' 
-      ? getSuccessorGameMonarchs(allMonarchsData)
-      : getGameMonarchs(allMonarchsData);
+
+    const resolvedOptions: GameOptions = options ?? {
+      era: selectedEra,
+      roundLength: selectedRoundLength,
+    };
+    setActiveGameOptions(resolvedOptions);
+
+    let gameMonarchs: Monarch[];
+    if (resolvedOptions.practiceMonarchs && resolvedOptions.practiceMonarchs.length > 0) {
+      gameMonarchs = [...resolvedOptions.practiceMonarchs].sort(() => 0.5 - Math.random());
+    } else if (resolvedOptions.isDailyChallenge) {
+      gameMonarchs = getDailyChallengeMonarchs(allMonarchsData, mode, getTodayDateKey());
+    } else {
+      gameMonarchs = mode === 'monarch'
+        ? getSuccessorGameMonarchs(allMonarchsData, {
+            era: resolvedOptions.era,
+            roundLength: resolvedOptions.roundLength,
+          })
+        : getGameMonarchs(allMonarchsData, {
+            era: resolvedOptions.era,
+            roundLength: resolvedOptions.roundLength,
+          });
+    }
+
+    const resolvedEraConfig = getEraGameplayConfig(resolvedOptions.era);
+
     setGameMonarchIds(gameMonarchs.map(m => m.id));
     setCurrentRound(0);
     setScore(0);
     setTotalTimeLeft(0);
     setLastGuess(null);
+    roundResultsRef.current = [];
+    setRoundResults([]);
+    currentStreakRef.current = 0;
+    maxRunStreakRef.current = 0;
+    setCurrentStreak(0);
+    setMaxRunStreak(0);
+    setIsNewPersonalBest(false);
+    setTimeLeft(resolvedEraConfig.roundDuration);
+    timeLeftRef.current = resolvedEraConfig.roundDuration;
     setTypedYear('');
     setGameState('playing');
-  }, [allMonarchsData]);
+    window.scrollTo(0, 0);
+  }, [allMonarchsData, selectedEra, selectedRoundLength]);
+
+  const handlePracticeMissed = useCallback((missedMonarchs: Monarch[]) => {
+    if (missedMonarchs.length === 0) return;
+    startGame(gameMode, {
+      era: activeGameOptions.era,
+      roundLength: 10,
+      practiceMonarchs: missedMonarchs,
+    });
+  }, [gameMode, activeGameOptions.era, startGame]);
+
+  const finishGame = useCallback((finalScore: number, finalTotal: number, finalMaxStreak: number) => {
+    clearTimer();
+    audioService.stopTimerAudio();
+    setShowConfetti(false);
+    const { progress: updatedProgress, isNewPersonalBest: newBest } = recordCompletedGame({
+      mode: gameMode,
+      score: finalScore,
+      totalRounds: finalTotal,
+      maxStreak: finalMaxStreak,
+      era: activeGameOptions.era,
+      roundResults: roundResultsRef.current,
+      isDailyChallenge: Boolean(activeGameOptions.isDailyChallenge),
+      isPractice: Boolean(activeGameOptions.practiceMonarchs && activeGameOptions.practiceMonarchs.length > 0),
+    });
+    setProgress(updatedProgress);
+    setIsNewPersonalBest(newBest);
+    setGameState('end');
+    window.scrollTo(0, 0);
+  }, [clearTimer, gameMode, activeGameOptions]);
 
   const openInstructions = useCallback(() => setIsInstructionsOpen(true), []);
   const closeInstructions = useCallback(() => setIsInstructionsOpen(false), []);
+  const openProgress = useCallback(() => setIsProgressOpen(true), []);
+  const closeProgress = useCallback(() => setIsProgressOpen(false), []);
+  const handleResetProgress = useCallback(() => {
+    setProgress(resetProgress());
+  }, []);
 
   const handleReview = useCallback(() => {
     setGameState('review');
@@ -274,25 +404,48 @@ const App: React.FC = () => {
   }, []);
 
   const [familyTreeMonarchId, setFamilyTreeMonarchId] = useState<number>(101);
+  const [familyTreeReturnState, setFamilyTreeReturnState] = useState<GameState>('start');
 
-  const handleFamilyTree = useCallback((monarchId?: number) => {
+  const handleFamilyTree = useCallback((monarchId?: number, returnState: GameState = 'start') => {
     if (typeof monarchId === 'number') {
       setFamilyTreeMonarchId(monarchId);
     }
+    setFamilyTreeReturnState(returnState);
     setGameState('family-tree');
   }, []);
 
+  const handleExitFamilyTree = useCallback(() => {
+    setGameState(familyTreeReturnState);
+  }, [familyTreeReturnState]);
+
   const handleExitReview = useCallback(() => {
     setGameState('start');
+  }, []);
+
+  const recordAnswerOutcome = useCallback((monarch: Monarch, guess: AnyLastGuess) => {
+    if (guess.isCorrect) {
+      currentStreakRef.current += 1;
+      if (currentStreakRef.current > maxRunStreakRef.current) {
+        maxRunStreakRef.current = currentStreakRef.current;
+        setMaxRunStreak(maxRunStreakRef.current);
+      }
+      setCurrentStreak(currentStreakRef.current);
+    } else {
+      currentStreakRef.current = 0;
+      setCurrentStreak(0);
+    }
+    roundResultsRef.current = [...roundResultsRef.current, { monarch, guess }];
+    setRoundResults(roundResultsRef.current);
   }, []);
 
   const handleYearGuess = useCallback((guessedYear: number) => {
     if (gameState !== 'playing' || !monarchs[currentRound]) return;
     clearTimer();
     audioService.stopTimerAudio();
-    const correctYear = monarchs[currentRound].reignStart;
+    const monarch = monarchs[currentRound];
+    const correctYear = monarch.reignStart;
     const timedOut = guessedYear === 0;
-    const isCorrect = !timedOut && Math.abs(guessedYear - correctYear) <= YEAR_TOLERANCE;
+    const isCorrect = !timedOut && Math.abs(guessedYear - correctYear) <= activeEraConfig.yearTolerance;
 
     if (isCorrect) {
       audioService.playCorrectSound();
@@ -303,15 +456,18 @@ const App: React.FC = () => {
       audioService.playIncorrectSound();
     }
 
-    setLastGuess({ type: 'year', isCorrect, guessedYear, correctYear, timedOut });
-  }, [monarchs, currentRound, clearTimer, gameState]);
+    const guess: AnyLastGuess = { type: 'year', isCorrect, guessedYear, correctYear, timedOut };
+    recordAnswerOutcome(monarch, guess);
+    setLastGuess(guess);
+  }, [monarchs, currentRound, clearTimer, gameState, recordAnswerOutcome, activeEraConfig.yearTolerance]);
 
   const handleMonarchGuess = useCallback((guessedMonarchId: number) => {
     if (gameState !== 'playing' || !monarchs[currentRound]) return;
     clearTimer();
     audioService.stopTimerAudio();
 
-    const currentMonarchInFullList = allMonarchsData.findIndex(m => m.id === monarchs[currentRound].id);
+    const monarch = monarchs[currentRound];
+    const currentMonarchInFullList = allMonarchsData.findIndex(m => m.id === monarch.id);
     const correctSuccessor = allMonarchsData[currentMonarchInFullList + 1];
     
     if (!correctSuccessor) {
@@ -332,14 +488,17 @@ const App: React.FC = () => {
       audioService.playIncorrectSound();
     }
 
-    setLastGuess({ type: 'monarch', isCorrect, guessedMonarchId, correctMonarchId, timedOut });
-  }, [monarchs, currentRound, clearTimer, allMonarchsData, gameState]);
+    const guess: AnyLastGuess = { type: 'monarch', isCorrect, guessedMonarchId, correctMonarchId, timedOut };
+    recordAnswerOutcome(monarch, guess);
+    setLastGuess(guess);
+  }, [monarchs, currentRound, clearTimer, allMonarchsData, gameState, recordAnswerOutcome]);
   
   const handleFactGuess = useCallback((guessedMonarchId: number) => {
     if (gameState !== 'playing' || !monarchs[currentRound]) return;
     clearTimer();
     audioService.stopTimerAudio();
-    const correctMonarchId = monarchs[currentRound].id;
+    const monarch = monarchs[currentRound];
+    const correctMonarchId = monarch.id;
     const timedOut = guessedMonarchId === 0;
     const isCorrect = !timedOut && guessedMonarchId === correctMonarchId;
   
@@ -352,19 +511,21 @@ const App: React.FC = () => {
       audioService.playIncorrectSound();
     }
   
-    setLastGuess({ type: 'fact', isCorrect, guessedMonarchId, correctMonarchId, timedOut });
-  }, [monarchs, currentRound, clearTimer, gameState]);
+    const guess: AnyLastGuess = { type: 'fact', isCorrect, guessedMonarchId, correctMonarchId, timedOut };
+    recordAnswerOutcome(monarch, guess);
+    setLastGuess(guess);
+  }, [monarchs, currentRound, clearTimer, gameState, recordAnswerOutcome]);
 
   // Handle the transition to the feedback screen after a short delay
   useEffect(() => {
-    if (lastGuess) {
+    if (lastGuess && gameState === 'playing') {
       const timer = setTimeout(() => {
         setGameState('feedback');
       }, 1500); // 1.5 second delay to show visual feedback
 
       return () => clearTimeout(timer);
     }
-  }, [lastGuess]);
+  }, [lastGuess, gameState]);
 
   // Play tension/clock audio as the 30-second timer progresses to zero
   useEffect(() => {
@@ -377,7 +538,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     if (gameState === 'playing' && !isAdmin) {
-      setTimeLeft(ROUND_DURATION_SECONDS);
+      setTimeLeft(activeEraConfig.roundDuration);
       timerIdRef.current = window.setInterval(() => {
         setTimeLeft(prev => {
           if (prev <= 1) {
@@ -396,27 +557,50 @@ const App: React.FC = () => {
     } else {
       clearTimer();
       if (gameState === 'playing') {
-        setTimeLeft(ROUND_DURATION_SECONDS);
+        setTimeLeft(activeEraConfig.roundDuration);
       }
     }
 
     return clearTimer;
-  }, [gameState, currentRound, isAdmin, gameMode, handleYearGuess, handleMonarchGuess, handleFactGuess, clearTimer]);
+  }, [gameState, currentRound, isAdmin, gameMode, activeEraConfig.roundDuration, handleYearGuess, handleMonarchGuess, handleFactGuess, clearTimer]);
 
   const nextRound = useCallback(() => {
     audioService.init();
     audioService.stopTimerAudio();
     setShowConfetti(false);
-    if (currentRound + 1 < ROUNDS_PER_GAME) {
+
+    if (activeGameOptions.roundLength === 'endless') {
+      if (currentRound + 1 >= gameMonarchIds.length) {
+        const moreBatch = gameMode === 'monarch'
+          ? getSuccessorGameMonarchs(allMonarchsData, { era: activeGameOptions.era, roundLength: 'endless' })
+          : getGameMonarchs(allMonarchsData, { era: activeGameOptions.era, roundLength: 'endless' });
+        if (moreBatch.length > 0) {
+          setGameMonarchIds(prev => [...prev, ...moreBatch.map(m => m.id)]);
+        }
+      }
+      setCurrentRound(prev => prev + 1);
+      setLastGuess(null);
+      setTypedYear('');
+      setGameState('playing');
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    const totalGameRounds = monarchs.length || ROUNDS_PER_GAME;
+    if (currentRound + 1 < totalGameRounds) {
       setCurrentRound(prev => prev + 1);
       setLastGuess(null);
       setTypedYear('');
       setGameState('playing');
       window.scrollTo(0, 0);
     } else {
-      setGameState('end');
+      finishGame(score, totalGameRounds, maxRunStreakRef.current);
     }
-  }, [currentRound]);
+  }, [activeGameOptions, currentRound, gameMonarchIds.length, gameMode, allMonarchsData, monarchs.length, finishGame, score]);
+
+  const handleFinishEndless = useCallback(() => {
+    finishGame(score, roundResults.length, maxRunStreakRef.current);
+  }, [finishGame, score, roundResults.length]);
 
   const handleStopGame = useCallback(() => {
     audioService.stopTimerAudio();
@@ -613,35 +797,6 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
 
   const closeRagModal = () => setIsRagModalOpen(false);
 
-  const handleTranslateRag = useCallback(async () => {
-    if (!ragContent || !ragContent.text) return;
-    setIsRagTranslating(true);
-    try {
-      const targetLanguage = i18n.language?.startsWith('zh') ? 'Chinese' : i18n.language?.startsWith('ar') ? 'Arabic' : i18n.language?.startsWith('es') ? 'Spanish' : i18n.language?.startsWith('hi') ? 'Hindi' : i18n.language?.startsWith('ja') ? 'Japanese' : i18n.language?.startsWith('fr') ? 'French' : 'English';
-
-      const response = await fetch(`${apiBaseUrl}/api/monarch/translate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: ragContent.text,
-          targetLanguage,
-        }),
-      });
-
-      const contentType = response.headers.get('content-type') || '';
-      const data = contentType.includes('application/json') ? await response.json() : null;
-      if (!response.ok || !data) {
-        throw new Error(data?.error || `Translation failed with status ${response.status}`);
-      }
-
-      setRagContent(prev => prev ? { ...prev, text: data.text || prev.text } : null);
-    } catch (error) {
-      console.error("Error translating content", error);
-    } finally {
-      setIsRagTranslating(false);
-    }
-  }, [apiBaseUrl, ragContent, i18n.language]);
-
   const getPeriodForMonarch = (monarch: Monarch | undefined): (typeof HISTORICAL_PERIODS)[0] | null => {
     if (!monarch) return null;
     return HISTORICAL_PERIODS.find(p => monarch.reignStart >= p.start && monarch.reignStart <= p.end) || null;
@@ -653,32 +808,96 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
 
   const factGuesserOptions = useMemo(() => {
       if (gameMode !== 'fact' || !currentMonarch) return [];
-      
+
       const correct = currentMonarch;
-      const distractors = allMonarchsData
-          .filter(m => m.id !== correct.id && Math.abs(m.reignStart - correct.reignStart) < 100) // distractors from a 100-year window
+      let distractors: Monarch[] = [];
+
+      if (activeGameOptions.era !== 'all') {
+        const eraPool = filterMonarchsByEra(allMonarchsData, activeGameOptions.era);
+        distractors = eraPool
+          .filter(m => m.id !== correct.id)
           .sort(() => 0.5 - Math.random())
           .slice(0, 3);
-      
+      } else {
+        distractors = allMonarchsData
+          .filter(m => m.id !== correct.id && Math.abs(m.reignStart - correct.reignStart) < 100)
+          .sort(() => 0.5 - Math.random())
+          .slice(0, 3);
+      }
+
       if (distractors.length < 3) {
-          const randomDistractors = allMonarchsData
-              .filter(m => m.id !== correct.id && !distractors.some(d => d.id === m.id))
-              .sort(() => 0.5 - Math.random())
-              .slice(0, 3 - distractors.length);
-          distractors.push(...randomDistractors);
+        const fallbackDistractors = allMonarchsData
+          .filter(m => m.id !== correct.id && !distractors.some(d => d.id === m.id))
+          .sort((a, b) => Math.abs(a.reignStart - correct.reignStart) - Math.abs(b.reignStart - correct.reignStart))
+          .slice(0, 3 - distractors.length);
+        distractors.push(...fallbackDistractors);
       }
 
       return [correct, ...distractors].sort(() => 0.5 - Math.random());
-  }, [gameMode, currentMonarch, allMonarchsData]);
+  }, [gameMode, currentMonarch, allMonarchsData, activeGameOptions.era]);
+
+  const successorCandidateMonarchs = useMemo(() => {
+    if (activeGameOptions.era === 'all') return allMonarchsData;
+    const eraMonarchs = filterMonarchsByEra(allMonarchsData, activeGameOptions.era);
+    const allowedIds = new Set<number>(eraMonarchs.map(m => m.id));
+    eraMonarchs.forEach(m => {
+      const idx = allMonarchsData.findIndex(item => item.id === m.id);
+      if (idx >= 0 && idx + 1 < allMonarchsData.length) {
+        allowedIds.add(allMonarchsData[idx + 1].id);
+      }
+    });
+    return allMonarchsData.filter(m => allowedIds.has(m.id));
+  }, [allMonarchsData, activeGameOptions.era]);
 
   const renderGameScreen = () => {
+    const isEndlessRun = activeGameOptions.roundLength === 'endless';
+    const isPracticeRun = Boolean(activeGameOptions.practiceMonarchs && activeGameOptions.practiceMonarchs.length > 0);
+    const isDailyRun = Boolean(activeGameOptions.isDailyChallenge);
+    const isHallOfFameEligible =
+      !isPracticeRun &&
+      activeGameOptions.era === 'all' &&
+      activeGameOptions.roundLength === 10 &&
+      monarchs.length === ROUNDS_PER_GAME;
+    const scoreboardSubtitle = isDailyRun
+      ? t('Daily Challenge', 'Daily Challenge')
+      : isPracticeRun
+        ? t('Practice Missed', 'Practice Missed')
+        : activeGameOptions.era !== 'all'
+          ? t(activeGameOptions.era)
+          : undefined;
+    const modalsOpen = isRagModalOpen || isInstructionsOpen || isProgressOpen;
+
     switch (gameState) {
       case 'start':
-        return <StartScreen onStart={startGame} monarchs={allMonarchsData} onShowInstructions={openInstructions} onReview={handleReview} onPrivacy={handlePrivacy} onTerms={handleTerms} onShowHallOfFame={handleHallOfFame} onShowFamilyTree={handleFamilyTree} />;
+        return (
+          <StartScreen
+            onStart={startGame}
+            monarchs={allMonarchsData}
+            progress={progress}
+            selectedEra={selectedEra}
+            onSelectEra={setSelectedEra}
+            selectedRoundLength={selectedRoundLength}
+            onSelectRoundLength={setSelectedRoundLength}
+            onShowInstructions={openInstructions}
+            onOpenProgress={openProgress}
+            onReview={handleReview}
+            onPrivacy={handlePrivacy}
+            onTerms={handleTerms}
+            onShowHallOfFame={handleHallOfFame}
+            onShowFamilyTree={() => handleFamilyTree(undefined, 'start')}
+          />
+        );
       case 'review':
-        return <ReviewScreen monarchs={allMonarchsData} onExit={handleExitReview} onLearnMore={handleLearnMore} onShowFamilyTree={(m) => handleFamilyTree(m.id)} />;
+        return (
+          <ReviewScreen
+            monarchs={allMonarchsData}
+            onExit={handleExitReview}
+            onLearnMore={handleLearnMore}
+            onShowFamilyTree={(m) => handleFamilyTree(m.id, 'review')}
+          />
+        );
       case 'family-tree':
-        return <FamilyTree monarchs={allMonarchsData} onBack={handleExitReview} initialMonarchId={familyTreeMonarchId} />;
+        return <FamilyTree monarchs={allMonarchsData} onBack={handleExitFamilyTree} initialMonarchId={familyTreeMonarchId} />;
       case 'privacy':
         return <PrivacyPolicy onBack={handleExitReview} />;
       case 'terms':
@@ -686,11 +905,31 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
       case 'hall-of-fame':
         return <HallOfFame onBack={handleExitReview} />;
       case 'end':
-        return <EndScreen score={score} timeLeft={totalTimeLeft} gameMode={gameMode} onRestart={() => setGameState('start')} onShowHallOfFame={handleHallOfFame} />;
+        return (
+          <EndScreen
+            score={score}
+            totalRounds={isEndlessRun ? roundResults.length : monarchs.length}
+            timeLeft={totalTimeLeft}
+            gameMode={gameMode}
+            roundResults={roundResults}
+            allMonarchs={allMonarchsData}
+            maxStreak={maxRunStreak}
+            isNewPersonalBest={isNewPersonalBest}
+            isDailyChallenge={isDailyRun}
+            isPractice={isPracticeRun}
+            eraLabel={activeGameOptions.era !== 'all' ? t(activeGameOptions.era) : undefined}
+            isHallOfFameEligible={isHallOfFameEligible}
+            onRestart={() => setGameState('start')}
+            onShowHallOfFame={handleHallOfFame}
+            onLearnMore={handleLearnMore}
+            onShowFamilyTree={(m) => handleFamilyTree(m.id, 'end')}
+            onPracticeMissed={handlePracticeMissed}
+          />
+        );
       case 'playing':
       case 'feedback':
         if (!currentMonarch) return null;
-        const incorrectAnswers = currentRound + (lastGuess ? 1 : 0) - score;
+        const incorrectAnswers = roundResults.filter(r => !r.guess.isCorrect).length;
         return (
           <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-start min-h-screen ${gameMode === 'year' ? 'pt-28 sm:pt-32 pb-2' : 'pt-28 sm:pt-32 pb-8'}`}>
             {isAdmin && (
@@ -756,12 +995,15 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
               score={score}
               incorrect={incorrectAnswers}
               round={currentRound + 1}
-              totalRounds={ROUNDS_PER_GAME}
+              totalRounds={isEndlessRun ? 'endless' : monarchs.length || ROUNDS_PER_GAME}
               timeLeft={timeLeft}
+              roundDuration={activeEraConfig.roundDuration}
               isAdmin={isAdmin}
               isMuted={isMuted}
               onToggleMute={handleToggleMute}
               title={gameMode === 'year' ? t('Guess the Year') : gameMode === 'monarch' ? t('Guess the Successor') : t('Guess the Monarch')}
+              subtitle={scoreboardSubtitle}
+              streak={currentStreak}
             />
             
             <div className={`w-full flex flex-col ${gameMode === 'year' ? 'md:flex-row md:items-center md:justify-center gap-4 lg:gap-8 mt-3 sm:mt-4' : 'lg:flex-row lg:items-center lg:justify-center gap-8 mt-4'}`}>
@@ -789,7 +1031,18 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
 
               <div className={`w-full ${gameMode === 'year' ? 'md:max-w-md mt-2 md:mt-0' : 'lg:max-w-md mt-8 lg:mt-0'}`}>
                 {gameState === 'feedback' ? (
-                  <Feedback lastGuess={lastGuess!} onNext={nextRound} monarch={currentMonarch} onLearnMore={handleLearnMore} allMonarchs={allMonarchsData} onStop={handleStopGame} />
+                  <Feedback
+                    lastGuess={lastGuess!}
+                    onNext={nextRound}
+                    monarch={currentMonarch}
+                    onLearnMore={handleLearnMore}
+                    onShowFamilyTree={(m) => handleFamilyTree(m.id, 'feedback')}
+                    allMonarchs={allMonarchsData}
+                    onStop={handleStopGame}
+                    isEndless={isEndlessRun}
+                    onFinishEndless={handleFinishEndless}
+                    disableShortcuts={modalsOpen}
+                  />
                 ) : (
                    <div className={`${gameMode === 'year' ? 'p-3.5 sm:p-4' : 'p-6'} bg-slate-800/50 rounded-2xl border border-slate-700/50 animate-fade-in-up`}>
                     {gameMode === 'year' ? (
@@ -803,12 +1056,12 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
                     ) : gameMode === 'monarch' ? (
                        <>
                         <p className="text-lg md:text-xl text-slate-300 font-light mb-4 text-center">{t("Who was the successor to {{name}}?", { name: t(currentMonarch.name) })}</p>
-                         <NextMonarchGuesser monarchs={allMonarchsData} onSubmit={handleMonarchGuess} disabled={gameState !== 'playing'} lastGuess={lastGuess} />
+                         <NextMonarchGuesser monarchs={successorCandidateMonarchs} onSubmit={handleMonarchGuess} disabled={gameState !== 'playing'} lastGuess={lastGuess} />
                        </>
                     ) : (
                        <>
                         <p className="text-lg md:text-xl text-slate-300 font-light mb-4 text-center">{t("Who is it?")}</p>
-                        <MonarchGuesser options={factGuesserOptions} onSubmit={handleFactGuess} disabled={gameState !== 'playing'} lastGuess={lastGuess} />
+                        <MonarchGuesser options={factGuesserOptions} onSubmit={handleFactGuess} disabled={gameState !== 'playing'} lastGuess={lastGuess} disableShortcuts={modalsOpen} />
                        </>
                     )}
                    </div>
@@ -818,7 +1071,17 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
             
             {gameMode === 'year' && (
               <div className="w-full mt-1.5 sm:mt-2.5">
-                 <Timeline onGuess={handleYearGuess} disabled={gameState !== 'playing'} lastGuess={lastGuess?.type === 'year' ? lastGuess : null} allMonarchs={monarchs} />
+                 <Timeline
+                   onGuess={handleYearGuess}
+                   disabled={gameState !== 'playing'}
+                   lastGuess={lastGuess?.type === 'year' ? lastGuess : null}
+                   allMonarchs={monarchs}
+                   startYear={activeEraConfig.startYear}
+                   endYear={activeEraConfig.endYear}
+                   yearTolerance={activeEraConfig.yearTolerance}
+                   tickStep={activeEraConfig.tickStep}
+                   activeEra={activeGameOptions.era}
+                 />
               </div>
             )}
           </div>
@@ -830,20 +1093,37 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
     <main className={`min-h-screen w-full text-white font-sans flex justify-center ${gameState === 'playing' || gameState === 'feedback' ? 'items-start' : 'items-center'}`}>
       <DynamicBackground period={gameState === 'start' || gameState === 'end' ? null : currentPeriod} />
       {showConfetti && <Confetti />}
-      {renderGameScreen()}
-      <RAGModal
-        isOpen={isRagModalOpen}
-        isLoading={isRagLoading}
-        isTranslating={isRagTranslating}
-        content={ragContent}
-        sources={ragSources}
-        onClose={closeRagModal}
-        onTranslate={handleTranslateRag}
-      />
+      <Suspense fallback={<ScreenLoader />}>
+        {renderGameScreen()}
+      </Suspense>
+      {isRagModalOpen && (
+        <Suspense fallback={null}>
+          <RAGModal
+            isOpen={isRagModalOpen}
+            isLoading={isRagLoading}
+            content={ragContent}
+            sources={ragSources}
+            onClose={closeRagModal}
+          />
+        </Suspense>
+      )}
+      {isProgressOpen && (
+        <Suspense fallback={null}>
+          <ProgressModal
+            isOpen={isProgressOpen}
+            onClose={closeProgress}
+            progress={progress}
+            monarchs={allMonarchsData}
+            onSelectEra={setSelectedEra}
+            onResetProgress={handleResetProgress}
+          />
+        </Suspense>
+      )}
       <InstructionsModal
         isOpen={isInstructionsOpen}
         onClose={closeInstructions}
       />
+      <OfflineIndicator />
     </main>
   );
 };

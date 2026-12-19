@@ -11,7 +11,7 @@ interface HallOfFameProps {
 }
 
 const HallOfFame: React.FC<HallOfFameProps> = ({ onBack }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [scores, setScores] = useState<ScoreEntry[]>([]);
   const [activeTab, setActiveTab] = useState<GameMode>('fact');
   const [timeFilter, setTimeFilter] = useState<'week' | 'month' | 'all-time'>('all-time');
@@ -237,7 +237,7 @@ const HallOfFame: React.FC<HallOfFameProps> = ({ onBack }) => {
                         <span className="text-yellow-400 font-mono font-bold text-xs sm:text-sm">{entry.timeLeft}s</span>
                       </td>
                       <td className="py-3 px-2 sm:px-4 text-right text-slate-500 text-xs sm:text-sm hidden sm:table-cell">
-                        {new Date(entry.date).toLocaleDateString('en-GB')}
+                        {new Date(entry.date).toLocaleDateString(i18n.language || 'en-GB')}
                       </td>
                     </tr>
                   ))

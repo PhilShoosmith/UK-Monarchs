@@ -449,6 +449,8 @@ const FamilyTree: React.FC<FamilyTreeProps> = ({
                       src={hoveredMonarch.imageUrl}
                       alt={hoveredMonarch.name}
                       className="w-10 h-10 rounded-full object-cover border-2 border-amber-500"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
                     />
                   )}
                   <div>

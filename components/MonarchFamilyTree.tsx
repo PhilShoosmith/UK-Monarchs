@@ -118,6 +118,8 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
               alt={person.name}
               className="w-10 h-10 rounded-full object-cover border border-amber-400/50 flex-shrink-0"
               loading="lazy"
+              referrerPolicy="no-referrer"
+              onError={(e) => { e.currentTarget.style.display = 'none'; }}
             />
           ) : (
             <div
@@ -247,6 +249,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
                 alt={currentMonarch.name}
                 className="w-32 h-40 sm:w-36 sm:h-44 object-cover rounded-xl bg-slate-900"
                 referrerPolicy="no-referrer"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }}
               />
             ) : (
               <div className="w-32 h-40 sm:w-36 sm:h-44 rounded-xl bg-slate-900 flex items-center justify-center text-slate-500 text-xs">

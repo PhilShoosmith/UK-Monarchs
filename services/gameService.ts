@@ -1,6 +1,6 @@
 
-import { Monarch } from '../types';
-import { ROUNDS_PER_GAME } from '../constants';
+import { EraFilter, GameMode, Monarch, RoundLength } from '../types';
+import { HISTORICAL_PERIODS, ROUNDS_PER_GAME } from '../constants';
 
 // This file can be updated via the in-game admin panel.
 export const allMonarchs: Monarch[] = [
@@ -699,14 +699,84 @@ export const allMonarchs: Monarch[] = [
   }
 ];
 
-export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
-  const shuffled = [...sourceMonarchs].sort(() => 0.5 - Math.random());
-  return shuffled.slice(0, ROUNDS_PER_GAME);
+export const getMonarchEra = (monarch: Monarch): EraFilter => {
+  const reversedPeriods = [...HISTORICAL_PERIODS].reverse();
+  const period = reversedPeriods.find((p) => monarch.reignStart >= p.start);
+  return (period?.name as EraFilter) || 'Hanover & Windsor';
 };
 
-export const getSuccessorGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
-  // Exclude the last monarch as they have no successor in the list
-  const eligibleMonarchs = sourceMonarchs.slice(0, -1);
-  const shuffled = [...eligibleMonarchs].sort(() => 0.5 - Math.random());
-  return shuffled.slice(0, ROUNDS_PER_GAME);
+export const filterMonarchsByEra = (
+  sourceMonarchs: Monarch[],
+  era: EraFilter = 'all'
+): Monarch[] => {
+  if (era === 'all') return sourceMonarchs;
+  return sourceMonarchs.filter((m) => getMonarchEra(m) === era);
+};
+
+const createSeededRng = (seedString: string) => {
+  let seed = 2166136261;
+  for (let i = 0; i < seedString.length; i++) {
+    seed ^= seedString.charCodeAt(i);
+    seed = Math.imul(seed, 16777619);
+  }
+  let state = seed >>> 0;
+  return () => {
+    state |= 0;
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+};
+
+const shuffleWithRng = <T,>(items: T[], rng: () => number): T[] => {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+};
+
+export const getGameMonarchs = (
+  sourceMonarchs: Monarch[],
+  options?: { era?: EraFilter; roundLength?: RoundLength }
+): Monarch[] => {
+  const era = options?.era ?? 'all';
+  const roundLength = options?.roundLength ?? ROUNDS_PER_GAME;
+  const filtered = filterMonarchsByEra(sourceMonarchs, era);
+  const pool = filtered.length > 0 ? filtered : sourceMonarchs;
+  const shuffled = shuffleWithRng(pool, Math.random);
+  if (roundLength === 'endless') {
+    return shuffled;
+  }
+  return shuffled.slice(0, Math.min(roundLength, shuffled.length));
+};
+
+export const getSuccessorGameMonarchs = (
+  sourceMonarchs: Monarch[],
+  options?: { era?: EraFilter; roundLength?: RoundLength }
+): Monarch[] => {
+  const era = options?.era ?? 'all';
+  const roundLength = options?.roundLength ?? ROUNDS_PER_GAME;
+  // Exclude only the final monarch in the full chronology who has no successor
+  const eligibleFull = sourceMonarchs.slice(0, -1);
+  const filtered = filterMonarchsByEra(eligibleFull, era);
+  const pool = filtered.length > 0 ? filtered : eligibleFull;
+  const shuffled = shuffleWithRng(pool, Math.random);
+  if (roundLength === 'endless') {
+    return shuffled;
+  }
+  return shuffled.slice(0, Math.min(roundLength, shuffled.length));
+};
+
+export const getDailyChallengeMonarchs = (
+  sourceMonarchs: Monarch[],
+  mode: GameMode,
+  dateKey: string
+): Monarch[] => {
+  const eligible = mode === 'monarch' ? sourceMonarchs.slice(0, -1) : sourceMonarchs;
+  const rng = createSeededRng(`uk-monarchs-daily-${dateKey}-${mode}`);
+  const shuffled = shuffleWithRng(eligible, rng);
+  return shuffled.slice(0, Math.min(ROUNDS_PER_GAME, shuffled.length));
 };

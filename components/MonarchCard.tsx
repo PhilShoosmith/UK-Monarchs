@@ -1,5 +1,5 @@
 
-import React, { useRef } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { Monarch } from '../types';
 import HouseIcon from './HouseIcon';
 import CoatOfArms from './CoatOfArms';
@@ -46,12 +46,18 @@ const getHouseStyles = (house: string): { badge: string; cardHover: string; } =>
 
 const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, compact, onPortraitUpload, stagedPortraitUrl, onCoatOfArmsUpload, stagedCoatOfArmsUrl }) => {
   const { t } = useTranslation();
-  // Guard against missing monarch data
+  const portraitFileInputRef = useRef<HTMLInputElement>(null);
+  const displayImageUrl = stagedPortraitUrl || monarch?.imageUrl;
+  const [portraitFailed, setPortraitFailed] = useState(false);
+
+  useEffect(() => {
+    setPortraitFailed(false);
+  }, [displayImageUrl]);
+
+  // Guard against missing monarch data (placed after all React Hooks)
   if (!monarch) {
     return null;
   }
-
-  const portraitFileInputRef = useRef<HTMLInputElement>(null);
 
   const handleUploadClick = () => {
     portraitFileInputRef.current?.click();
@@ -79,7 +85,7 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
 
   const { name, title, house, reignStart, reignEnd } = monarch;
   const styles = getHouseStyles(house);
-  const displayImageUrl = stagedPortraitUrl || monarch.imageUrl;
+  const fallbackCoatUrl = stagedCoatOfArmsUrl || monarch.coatOfArmsUrl;
   
   const reignEndDisplay = reignEnd ?? t('Present');
   let durationDisplay: string;
@@ -114,17 +120,30 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
         <div 
           className="relative w-full aspect-[3/4] rounded-md overflow-hidden bg-slate-900 flex items-center justify-center group shadow-inner"
         >
-          {displayImageUrl ? (
+          {displayImageUrl && !portraitFailed ? (
             <img 
               src={displayImageUrl} 
               alt={`Portrait of ${name}`} 
               className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
               loading="lazy"
               referrerPolicy="no-referrer"
+              onError={() => setPortraitFailed(true)}
               key={displayImageUrl}
             />
           ) : (
-            <span className="text-slate-400 text-xs sm:text-sm">{t("Portrait not available")}</span>
+            <div className="flex flex-col items-center justify-center gap-2 p-3 text-center w-full h-full bg-gradient-to-b from-slate-800/80 to-slate-900">
+              {fallbackCoatUrl ? (
+                <img
+                  src={fallbackCoatUrl}
+                  alt={t("Royal Coat of Arms")}
+                  className={`${compact ? 'w-12 h-12' : 'w-20 h-20'} object-contain opacity-80`}
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <span className={compact ? 'text-2xl' : 'text-4xl'} aria-hidden="true">👑</span>
+              )}
+              <span className="text-slate-400 text-[11px] sm:text-xs">{t("Portrait not available")}</span>
+            </div>
           )}
           {stagedPortraitUrl && (
             <div className="absolute top-2 right-2 bg-yellow-400 text-yellow-900 text-xs font-bold px-2 py-1 rounded-full shadow-lg pointer-events-none">
