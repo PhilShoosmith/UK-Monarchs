@@ -1,9 +1,9 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { Monarch, GameMode, EraFilter, RoundLength, GameOptions, PlayerProgress } from '../types';
-import { HISTORICAL_PERIODS, getEraGameplayConfig } from '../constants';
+import { HISTORICAL_PERIODS } from '../constants';
 import { filterMonarchsByEra } from '../services/gameService';
 import { useTranslation } from 'react-i18next';
-import { RotateCw, Volume2, VolumeX, Trophy, Sparkles, BarChart3, Clock, Target } from 'lucide-react';
+import { RotateCw, Volume2, VolumeX, Trophy, Sparkles, BarChart3 } from 'lucide-react';
 import PWAInstallButton from './PWAInstallButton';
 
 const UKFlag = () => (
@@ -140,9 +140,6 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const langRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-
-  const eraCount = useMemo(() => filterMonarchsByEra(monarchs, selectedEra).length, [monarchs, selectedEra]);
-  const eraConfig = useMemo(() => getEraGameplayConfig(selectedEra), [selectedEra]);
 
   const totalMastered = progress.eraMastery?.all?.masteredMonarchIds?.length ?? 0;
   const overallAccuracy =
@@ -378,80 +375,28 @@ const StartScreen: React.FC<StartScreenProps> = ({
             {t("UK Monarchs Timeline")}
           </h1>
           <p className="text-sm md:text-base text-slate-300 mb-4 animate-fade-in-up animation-delay-200">
-            {t("How well do you know your British monarchs?")}<br />
-            {t("Choose your challenge to begin!")}
+            {t("Test your knowledge of UK Monarchs")}
           </p>
-          {/* Era & Round Length Selector */}
-          <div className="mt-3 mb-4 pb-4 border-b border-slate-700/70 space-y-2.5 text-left animate-fade-in-up animation-delay-200">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="era-select" className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  {t("Era", "Era")} ({eraCount})
-                </label>
-                <select
-                  id="era-select"
-                  value={selectedEra}
-                  onChange={(e) => onSelectEra(e.target.value as EraFilter)}
-                  className="w-full bg-slate-900/80 border border-slate-600 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
-                >
-                  <option value="all">{t("All Eras", "All Eras")} ({monarchs.length})</option>
-                  {HISTORICAL_PERIODS.map((period) => {
-                    const count = filterMonarchsByEra(monarchs, period.name as EraFilter).length;
-                    return (
-                      <option key={period.name} value={period.name}>
-                        {t(period.name)} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-              <div>
-                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  {t("Rounds", "Rounds")}
-                </span>
-                <div className="grid grid-cols-4 gap-1 bg-slate-900/80 p-1 rounded-lg border border-slate-700">
-                  {([5, 10, 20, 'endless'] as RoundLength[]).map((len) => (
-                    <button
-                      key={String(len)}
-                      type="button"
-                      onClick={() => onSelectRoundLength(len)}
-                      className={`py-1 text-xs font-bold rounded-md transition-all cursor-pointer ${
-                        selectedRoundLength === len
-                          ? 'bg-blue-600 text-white shadow-sm'
-                          : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                      }`}
-                      title={len === 'endless' ? t('Endless', 'Endless') : `${len} ${t('Rounds', 'Rounds')}`}
-                    >
-                      {len === 'endless' ? '∞' : len}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Adaptive Era Rules Readout */}
-            <div
-              data-testid="era-rules-summary"
-              className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-2.5 py-1.5 rounded-lg bg-slate-900/60 border border-slate-700/70 text-[11px] text-slate-300"
-            >
-              <span className="font-semibold text-blue-300">
-                {eraConfig.displayRange}
-              </span>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-slate-300">
-                <span className="inline-flex items-center gap-1" title={t("Seconds per round", "Seconds per round")}>
-                  <Clock className="w-3 h-3 text-amber-400" />
-                  {eraConfig.roundDuration}s
-                </span>
-                <span className="inline-flex items-center gap-1" title={t("Year guess tolerance", "Year guess tolerance")}>
-                  <Target className="w-3 h-3 text-emerald-400" />
-                  &plusmn;{eraConfig.yearTolerance} {t("yrs", "yrs")}
-                </span>
-                {selectedEra !== 'all' && (
-                  <span className="text-purple-300 font-medium">
-                    {t("Era-scoped choices", "Era-scoped choices")}
-                  </span>
-                )}
-              </div>
+          {/* Era Selector */}
+          <div className="mt-3 mb-4 pb-4 border-b border-slate-700/70 text-left animate-fade-in-up animation-delay-200">
+            <div>
+              <select
+                id="era-select"
+                aria-label={t("Era", "Era")}
+                value={selectedEra}
+                onChange={(e) => onSelectEra(e.target.value as EraFilter)}
+                className="w-full bg-blue-600 hover:bg-blue-700 border border-blue-500 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold shadow-lg transition-colors focus:outline-none focus:ring-4 focus:ring-blue-500/50 cursor-pointer"
+              >
+                <option value="all" className="bg-blue-600 text-white">{t("All Eras", "All Eras")} ({monarchs.length})</option>
+                {HISTORICAL_PERIODS.map((period) => {
+                  const count = filterMonarchsByEra(monarchs, period.name as EraFilter).length;
+                  return (
+                    <option key={period.name} value={period.name} className="bg-blue-600 text-white">
+                      {t(period.name)} ({count})
+                    </option>
+                  );
+                })}
+              </select>
             </div>
           </div>
 

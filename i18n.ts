@@ -5,8 +5,7 @@ const resources = {
   en: {
     translation: {
       "UK Monarchs Timeline": "UK Monarchs Timeline",
-      "How well do you know your British monarchs?": "How well do you know your British monarchs?",
-      "Choose your challenge to begin!": "Choose your challenge to begin!",
+      "Test your knowledge of UK Monarchs": "Test your knowledge of UK Monarchs",
       "Learn": "Learn",
       "How to Play": "How to Play",
       "Review Monarchs": "Review Monarchs",
@@ -281,8 +280,7 @@ const resources = {
   fr: {
     translation: {
       "UK Monarchs Timeline": "Chronologie des Monarques Britanniques",
-      "How well do you know your British monarchs?": "Connaissez-vous bien les monarques britanniques ?",
-      "Choose your challenge to begin!": "Choisissez votre défi pour commencer !",
+      "Test your knowledge of UK Monarchs": "Testez vos connaissances sur les monarques britanniques",
       "Learn": "Apprendre",
       "How to Play": "Comment jouer",
       "Review Monarchs": "Revoir les monarques",
@@ -557,8 +555,7 @@ const resources = {
   ja: {
     translation: {
   "UK Monarchs Timeline": "英国君主年表",
-  "How well do you know your British monarchs?": "英国君主についてどれくらい知っていますか？",
-  "Choose your challenge to begin!": "挑戦を選んで始めましょう！",
+  "Test your knowledge of UK Monarchs": "英国君主についての知識を試そう",
   "Learn": "学ぶ",
   "How to Play": "遊び方",
   "Review Monarchs": "君主の復習",
@@ -833,8 +830,7 @@ const resources = {
   hi: {
     translation: {
   "UK Monarchs Timeline": "यूके सम्राटों की समय-रेखा",
-  "How well do you know your British monarchs?": "आप अपने ब्रिटिश सम्राटों को कितनी अच्छी तरह जानते हैं?",
-  "Choose your challenge to begin!": "शुरू करने के लिए अपनी चुनौती चुनें!",
+  "Test your knowledge of UK Monarchs": "यूके के सम्राटों के बारे में अपने ज्ञान का परीक्षण करें",
   "Learn": "जानें",
   "How to Play": "कैसे खेलें",
   "Review Monarchs": "सम्राटों की समीक्षा करें",
@@ -1109,8 +1105,7 @@ const resources = {
   es: {
     translation: {
   "UK Monarchs Timeline": "Cronología de los Monarcas del Reino Unido",
-  "How well do you know your British monarchs?": "¿Qué tan bien conoces a tus monarcas británicos?",
-  "Choose your challenge to begin!": "¡Elige tu desafío para empezar!",
+  "Test your knowledge of UK Monarchs": "Pon a prueba tus conocimientos sobre los monarcas del Reino Unido",
   "Learn": "Aprender",
   "How to Play": "Cómo Jugar",
   "Review Monarchs": "Revisar Monarcas",
@@ -1385,8 +1380,7 @@ const resources = {
   ar: {
     translation: {
   "UK Monarchs Timeline": "الجدول الزمني لملوك المملكة المتحدة",
-  "How well do you know your British monarchs?": "ما مدى معرفتك بملوك بريطانيا؟",
-  "Choose your challenge to begin!": "اختر تحديك لتبدأ!",
+  "Test your knowledge of UK Monarchs": "اختبر معرفتك بملوك المملكة المتحدة",
   "Learn": "تعلم",
   "How to Play": "كيفية اللعب",
   "Review Monarchs": "مراجعة الملوك",
@@ -1661,8 +1655,7 @@ const resources = {
   zh: {
     translation: {
   "UK Monarchs Timeline": "英国君主时间线",
-  "How well do you know your British monarchs?": "你对英国君主了解多少？",
-  "Choose your challenge to begin!": "选择你的挑战开始吧！",
+  "Test your knowledge of UK Monarchs": "测试你对英国君主的了解",
   "Learn": "学习",
   "How to Play": "怎么玩",
   "Review Monarchs": "回顾君主",
