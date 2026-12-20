@@ -387,15 +387,33 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 onChange={(e) => onSelectEra(e.target.value as EraFilter)}
                 className="w-full bg-blue-600 hover:bg-blue-700 border border-blue-500 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold shadow-lg transition-colors focus:outline-none focus:ring-4 focus:ring-blue-500/50 cursor-pointer"
               >
-                <option value="all" className="bg-blue-600 text-white">{t("All Eras", "All Eras")} ({monarchs.length})</option>
-                {HISTORICAL_PERIODS.map((period) => {
-                  const count = filterMonarchsByEra(monarchs, period.name as EraFilter).length;
+                {(() => {
+                  const formatEraOption = (label: string, eraMonarchs: Monarch[]) => {
+                    if (eraMonarchs.length === 0) return `${label} (0)`;
+                    const start = Math.min(...eraMonarchs.map(m => m.reignStart));
+                    const hasCurrent = eraMonarchs.some(m => m.reignEnd === null);
+                    const end = hasCurrent
+                      ? t("Present", "Present")
+                      : Math.max(...eraMonarchs.map(m => m.reignEnd ?? m.reignStart));
+                    return `${label} (${start}-${end} : ${eraMonarchs.length})`;
+                  };
+
                   return (
-                    <option key={period.name} value={period.name} className="bg-blue-600 text-white">
-                      {t(period.name)} ({count})
-                    </option>
+                    <>
+                      <option value="all" className="bg-blue-600 text-white">
+                        {formatEraOption(t("All Eras", "All Eras"), monarchs)}
+                      </option>
+                      {HISTORICAL_PERIODS.map((period) => {
+                        const eraMonarchs = filterMonarchsByEra(monarchs, period.name as EraFilter);
+                        return (
+                          <option key={period.name} value={period.name} className="bg-blue-600 text-white">
+                            {formatEraOption(t(period.name), eraMonarchs)}
+                          </option>
+                        );
+                      })}
+                    </>
                   );
-                })}
+                })()}
               </select>
             </div>
           </div>
