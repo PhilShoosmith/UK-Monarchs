@@ -3,7 +3,7 @@ import { Monarch, GameMode, EraFilter, RoundLength, GameOptions, PlayerProgress 
 import { HISTORICAL_PERIODS } from '../constants';
 import { filterMonarchsByEra } from '../services/gameService';
 import { useTranslation } from 'react-i18next';
-import { RotateCw, Volume2, VolumeX, Trophy, Sparkles, BarChart3 } from 'lucide-react';
+import { RotateCw, Volume2, VolumeX, BarChart3 } from 'lucide-react';
 import PWAInstallButton from './PWAInstallButton';
 
 const UKFlag = () => (
@@ -140,15 +140,6 @@ const StartScreen: React.FC<StartScreenProps> = ({
   const langRef = useRef<HTMLDivElement>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
-
-  const totalMastered = progress.eraMastery?.all?.masteredMonarchIds?.length ?? 0;
-  const overallAccuracy =
-    progress.totalAnswered > 0 ? Math.round((progress.totalCorrect / progress.totalAnswered) * 100) : 0;
-
-  const hasAnyPersonalBest =
-    progress.personalBests.fact.gamesPlayed > 0 ||
-    progress.personalBests.year.gamesPlayed > 0 ||
-    progress.personalBests.monarch.gamesPlayed > 0;
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -477,74 +468,27 @@ const StartScreen: React.FC<StartScreenProps> = ({
             </div>
           </div>
 
-          {/* Your Progress Panel Trigger & Quick Stats */}
-          <div className="mt-4 pt-4 border-t border-slate-700/70 space-y-3">
+          {/* Your Progress & Hall of Fame Buttons */}
+          <div className="mt-5 pt-4 border-t border-slate-700/70 grid grid-cols-2 gap-3 sm:gap-6 animate-fade-in-up animation-delay-500">
             <button
               type="button"
               onClick={onOpenProgress}
-              className="w-full px-4 py-2.5 rounded-xl border bg-gradient-to-r from-blue-500/15 via-indigo-500/15 to-purple-600/20 border-blue-500/35 hover:border-blue-400/70 text-slate-100 hover:scale-[1.01] transition-all flex items-center justify-between gap-3 cursor-pointer"
+              className="w-full min-h-[2.5rem] px-3 py-2 rounded-lg border bg-slate-900/70 border-slate-600 hover:bg-slate-700/80 hover:border-blue-400/70 text-white text-xs sm:text-sm font-bold shadow-md transform hover:scale-105 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus:ring-4 focus:ring-blue-500/40"
+              title={t("Your Progress", "Your Progress")}
+              aria-label={t("Your Progress", "Your Progress")}
             >
-              <div className="flex items-center gap-2.5 min-w-0 text-left">
-                <BarChart3 className="w-5 h-5 text-blue-400 flex-shrink-0" />
-                <div className="min-w-0">
-                  <div className="text-xs sm:text-sm font-bold text-white flex items-center gap-2">
-                    <span>{t("Your Progress", "Your Progress")}</span>
-                    {progress.totalGamesPlayed > 0 && (
-                      <span className="text-[11px] font-mono text-emerald-300">
-                        {totalMastered}/{monarchs.length} {t("mastered", "mastered")}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-300 truncate">
-                    {progress.totalGamesPlayed > 0
-                      ? `${progress.totalGamesPlayed} ${progress.totalGamesPlayed === 1 ? t("game", "game") : t("games", "games")} • ${overallAccuracy}% ${t("accuracy", "accuracy")} • ${t("Best Streak", "Best Streak")}: ${progress.bestAnswerStreak}`
-                      : t("Track personal bests, answer streaks & era mastery", "Track personal bests, answer streaks & era mastery")}
-                  </div>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-blue-300 flex-shrink-0">
-                {t("View", "View")} &rarr;
-              </span>
+              <BarChart3 className="w-4 h-4 text-blue-400 flex-shrink-0" />
+              <span>{t("Your Progress", "Your Progress")}</span>
             </button>
-
-            {(hasAnyPersonalBest || progress.bestAnswerStreak > 0) && (
-              <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-slate-300 bg-slate-900/50 rounded-lg px-3 py-2 border border-slate-700/60">
-                {progress.bestAnswerStreak > 0 && (
-                  <span className="inline-flex items-center gap-1 font-semibold text-amber-300">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    {t("Best Streak", "Best Streak")}: {progress.bestAnswerStreak}
-                  </span>
-                )}
-                {(['fact', 'year', 'monarch'] as GameMode[]).map((mode) => {
-                  const best = progress.personalBests[mode];
-                  if (best.gamesPlayed === 0) return null;
-                  const shortName =
-                    mode === 'fact'
-                      ? t('Monarch', 'Monarch')
-                      : mode === 'year'
-                      ? t('Year', 'Year')
-                      : t('Successor', 'Successor');
-                  return (
-                    <span key={mode} className="inline-flex items-center gap-1 text-slate-300">
-                      <Trophy className="w-3 h-3 text-blue-400" />
-                      <span>{shortName}:</span>
-                      <strong className="text-white">{best.bestScore}/{best.bestTotal}</strong>
-                    </span>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          
-          <div className="mt-5 flex justify-center animate-fade-in-up animation-delay-500">
-            <button 
+            <button
+              type="button"
               onClick={onShowHallOfFame}
-              className="flex items-center gap-2 transition-transform duration-200 ease-in-out hover:scale-105 text-white hover:text-slate-200 font-bold"
-              title="Hall of Fame"
+              className="w-full min-h-[2.5rem] px-3 py-2 rounded-lg border bg-slate-900/70 border-slate-600 hover:bg-slate-700/80 hover:border-amber-400/70 text-white text-xs sm:text-sm font-bold shadow-md transform hover:scale-105 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer focus:outline-none focus:ring-4 focus:ring-amber-400/40"
+              title={t("Hall of Fame")}
               aria-label="View Hall of Fame"
             >
-              <span>{t("Hall of Fame")} &rarr;</span>
-              <span className="text-2xl drop-shadow-md" role="img" aria-label="Gold Medal">🥇</span>
+              <span className="text-lg leading-none drop-shadow-md flex-shrink-0" role="img" aria-label="Gold Medal">🥇</span>
+              <span>{t("Hall of Fame")}</span>
             </button>
           </div>
         </div>
