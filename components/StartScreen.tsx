@@ -368,103 +368,105 @@ const StartScreen: React.FC<StartScreenProps> = ({
           <p className="text-sm md:text-base text-slate-300 mb-4 animate-fade-in-up animation-delay-200">
             {t("Test your knowledge of UK Monarchs")}
           </p>
-          {/* Era Selector */}
-          <div className="mt-3 mb-4 pb-4 border-b border-slate-700/70 text-left animate-fade-in-up animation-delay-200">
-            <div>
-              <select
-                id="era-select"
-                aria-label={t("Era", "Era")}
-                value={selectedEra}
-                onChange={(e) => onSelectEra(e.target.value as EraFilter)}
-                className="w-full bg-blue-600 hover:bg-blue-700 border border-blue-500 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold shadow-lg transition-colors focus:outline-none focus:ring-4 focus:ring-blue-500/50 cursor-pointer"
-              >
-                {(() => {
-                  const formatEraOption = (label: string, eraMonarchs: Monarch[]) => {
-                    if (eraMonarchs.length === 0) return `${label} (0)`;
-                    const start = Math.min(...eraMonarchs.map(m => m.reignStart));
-                    const hasCurrent = eraMonarchs.some(m => m.reignEnd === null);
-                    const end = hasCurrent
-                      ? t("Present", "Present")
-                      : Math.max(...eraMonarchs.map(m => m.reignEnd ?? m.reignStart));
-                    return `${label} (${start}-${end} : ${eraMonarchs.length})`;
-                  };
+          <div dir="ltr" className="space-y-4 animate-fade-in-up animation-delay-400">
+            {/* Aligned Column Headers */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-6 items-stretch">
+              <div className="flex flex-col justify-between border-b border-slate-600 pb-2">
+                <h2 dir="auto" className="text-lg font-bold text-yellow-400 text-center">{t("Learn")}</h2>
+              </div>
+              <div className="flex flex-col gap-1.5 border-b border-slate-600 pb-2">
+                <h2 dir="auto" className="text-lg font-bold text-blue-400 text-center">{t("Play")}</h2>
+                <select
+                  id="era-select"
+                  aria-label={t("Era", "Era")}
+                  value={selectedEra}
+                  onChange={(e) => onSelectEra(e.target.value as EraFilter)}
+                  className="w-full bg-blue-600 hover:bg-blue-700 border border-blue-500 rounded-lg px-2.5 py-1.5 text-xs text-white font-bold shadow-lg transition-colors focus:outline-none focus:ring-4 focus:ring-blue-500/50 cursor-pointer"
+                >
+                  {(() => {
+                    const formatEraOption = (label: string, eraMonarchs: Monarch[]) => {
+                      if (eraMonarchs.length === 0) return `${label} (0)`;
+                      const start = Math.min(...eraMonarchs.map(m => m.reignStart));
+                      const hasCurrent = eraMonarchs.some(m => m.reignEnd === null);
+                      const end = hasCurrent
+                        ? t("Present", "Present")
+                        : Math.max(...eraMonarchs.map(m => m.reignEnd ?? m.reignStart));
+                      return `${label} (${start}-${end} : ${eraMonarchs.length})`;
+                    };
 
-                  return (
-                    <>
-                      <option value="all" className="bg-blue-600 text-white">
-                        {formatEraOption(t("All Eras", "All Eras"), monarchs)}
-                      </option>
-                      {HISTORICAL_PERIODS.map((period) => {
-                        const eraMonarchs = filterMonarchsByEra(monarchs, period.name as EraFilter);
-                        return (
-                          <option key={period.name} value={period.name} className="bg-blue-600 text-white">
-                            {formatEraOption(t(period.name), eraMonarchs)}
-                          </option>
-                        );
-                      })}
-                    </>
-                  );
-                })()}
-              </select>
-            </div>
-          </div>
-
-          <div
-            dir="ltr"
-            className="grid grid-cols-2 gap-3 sm:gap-6 items-start animate-fade-in-up animation-delay-400"
-          >
-            {/* Column 1: Info & Review (Left) */}
-            <div className="flex flex-col gap-3 w-full">
-              <h2 dir="auto" className="text-lg font-bold text-yellow-400 mb-1 border-b border-slate-600 pb-1 text-center">{t("Learn")}</h2>
-              <button
-                dir="auto"
-                onClick={onShowInstructions}
-                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
-                aria-label="Show game instructions"
-              >
-                {t("How to Play")}
-              </button>
-              <button
-                dir="auto"
-                onClick={onReview}
-                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
-                aria-label="Review all monarchs"
-              >
-                {t("Review Monarchs")}
-              </button>
-              <button
-                dir="auto"
-                onClick={onShowFamilyTree}
-                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
-              >
-                {t("Family Tree")}
-              </button>
+                    return (
+                      <>
+                        <option value="all" className="bg-blue-600 text-white">
+                          {formatEraOption(t("All Eras", "All Eras"), monarchs)}
+                        </option>
+                        {HISTORICAL_PERIODS.map((period) => {
+                          const eraMonarchs = filterMonarchsByEra(monarchs, period.name as EraFilter);
+                          return (
+                            <option key={period.name} value={period.name} className="bg-blue-600 text-white">
+                              {formatEraOption(t(period.name), eraMonarchs)}
+                            </option>
+                          );
+                        })}
+                      </>
+                    );
+                  })()}
+                </select>
+              </div>
             </div>
 
-            {/* Column 2: Game Modes (Right) */}
-            <div className="flex flex-col gap-3 w-full">
-              <h2 dir="auto" className="text-lg font-bold text-blue-400 mb-1 border-b border-slate-600 pb-1 text-center">{t("Play")}</h2>
-              <button
-                dir="auto"
-                onClick={() => onStart('fact', { era: selectedEra, roundLength: selectedRoundLength })}
-                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
-              >
-                {t("Guess the Monarch")}
-              </button>
-              <button
-                dir="auto"
-                onClick={() => onStart('year', { era: selectedEra, roundLength: selectedRoundLength })}
-                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
-              >
-                {t("Guess the Year")}
-              </button>
-              <button
-                dir="auto"
-                onClick={() => onStart('monarch', { era: selectedEra, roundLength: selectedRoundLength })}
-                className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
-              >
-                {t("Guess the Successor")}
-              </button>
+            {/* Aligned Action Buttons */}
+            <div className="grid grid-cols-2 gap-3 sm:gap-6 items-start">
+              {/* Column 1: Info & Review (Left) */}
+              <div className="flex flex-col gap-3 w-full">
+                <button
+                  dir="auto"
+                  onClick={onShowInstructions}
+                  className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
+                  aria-label="Show game instructions"
+                >
+                  {t("How to Play")}
+                </button>
+                <button
+                  dir="auto"
+                  onClick={onReview}
+                  className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-md focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
+                  aria-label="Review all monarchs"
+                >
+                  {t("Review Monarchs")}
+                </button>
+                <button
+                  dir="auto"
+                  onClick={onShowFamilyTree}
+                  className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-yellow-400 text-black font-bold rounded-lg hover:bg-yellow-500 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-yellow-400/50 flex items-center justify-center text-center leading-tight"
+                >
+                  {t("Family Tree")}
+                </button>
+              </div>
+
+              {/* Column 2: Game Modes (Right) */}
+              <div className="flex flex-col gap-3 w-full">
+                <button
+                  dir="auto"
+                  onClick={() => onStart('fact', { era: selectedEra, roundLength: selectedRoundLength })}
+                  className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
+                >
+                  {t("Guess the Monarch")}
+                </button>
+                <button
+                  dir="auto"
+                  onClick={() => onStart('year', { era: selectedEra, roundLength: selectedRoundLength })}
+                  className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
+                >
+                  {t("Guess the Year")}
+                </button>
+                <button
+                  dir="auto"
+                  onClick={() => onStart('monarch', { era: selectedEra, roundLength: selectedRoundLength })}
+                  className="w-full min-h-[2.5rem] px-2.5 sm:px-4 py-2 text-xs sm:text-sm bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 flex items-center justify-center text-center leading-tight"
+                >
+                  {t("Guess the Successor")}
+                </button>
+              </div>
             </div>
           </div>
 
