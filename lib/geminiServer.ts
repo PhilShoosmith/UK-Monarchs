@@ -17,14 +17,66 @@ for (const envFile of ['.env.local', '.env']) {
 }
 
 export const GEMINI_MODELS = [
-  'gemini-4-hydrogen',
-  'gemini-3.1-flash-lite',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-helium',
 ] as const;
 
 export interface GroundingSource {
   uri: string;
   title: string;
+}
+
+export interface MonarchHistoryResult {
+  text: string;
+  sources: GroundingSource[];
+  cached?: boolean;
+}
+
+interface CacheEntry {
+  text: string;
+  sources: GroundingSource[];
+  expiresAt: number;
+}
+
+const HISTORY_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_HISTORY_CACHE_SIZE = 300;
+const historyCache = new Map<string, CacheEntry>();
+const inFlightHistory = new Map<string, Promise<MonarchHistoryResult>>();
+
+let sharedClient: GoogleGenAI | null = null;
+let sharedClientKey: string | undefined;
+
+function getCacheKey(monarchName: string, targetLanguage: string): string {
+  return `${monarchName.trim().toLowerCase()}::${targetLanguage.trim().toLowerCase()}`;
+}
+
+function getCachedHistory(key: string): MonarchHistoryResult | null {
+  const entry = historyCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    historyCache.delete(key);
+    return null;
+  }
+  // Refresh insertion order for simple LRU behavior
+  historyCache.delete(key);
+  historyCache.set(key, entry);
+  return { text: entry.text, sources: entry.sources, cached: true };
+}
+
+function setCachedHistory(key: string, text: string, sources: GroundingSource[]): void {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+  if (historyCache.size >= MAX_HISTORY_CACHE_SIZE) {
+    const oldestKey = historyCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      historyCache.delete(oldestKey);
+    }
+  }
+  historyCache.set(key, {
+    text: trimmed,
+    sources,
+    expiresAt: Date.now() + HISTORY_CACHE_TTL_MS,
+  });
 }
 
 export function resolveGeminiApiKey(): string | undefined {
@@ -57,14 +109,19 @@ export function getGeminiClient(): GoogleGenAI {
     throw err;
   }
 
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
+  if (!sharedClient || sharedClientKey !== apiKey) {
+    sharedClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
       },
-    },
-  });
+    });
+    sharedClientKey = apiKey;
+  }
+
+  return sharedClient;
 }
 
 function getErrorStatus(error: unknown): number {
@@ -85,7 +142,7 @@ function isModelNotFoundError(error: unknown): boolean {
   return (
     status === 404 ||
     msg.includes('not found') ||
-    msg.includes('is not supported for generatecontent')
+    msg.includes('is not supported')
   );
 }
 
@@ -101,19 +158,180 @@ function isAuthError(error: unknown): boolean {
   );
 }
 
-async function generateWithFallback(
+function buildHistoryPrompt(monarchName: string, targetLanguage: string): string {
+  return `Use Google Search to verify facts and cite sources. Write a concise, engaging history of British monarch ${monarchName} in 2-3 short paragraphs (about 130-160 words) covering their rise to power, key events during their reign, and their legacy. Write the entire response in ${targetLanguage}.`;
+}
+
+function extractUrlCitationsFromAnnotations(
+  annotations: unknown,
+  targetMap: Map<string, GroundingSource>
+): boolean {
+  if (!Array.isArray(annotations)) return false;
+  let added = false;
+  for (const raw of annotations) {
+    if (!raw || typeof raw !== 'object') continue;
+    const ann = raw as { type?: unknown; url?: unknown; title?: unknown };
+    if (ann.type === 'url_citation' && typeof ann.url === 'string' && ann.url.trim()) {
+      const uri = ann.url.trim();
+      if (!targetMap.has(uri)) {
+        let title = typeof ann.title === 'string' ? ann.title.trim() : '';
+        if (!title) {
+          try {
+            title = new URL(uri).hostname;
+          } catch {
+            title = uri;
+          }
+        }
+        targetMap.set(uri, { uri, title });
+        added = true;
+      }
+    }
+  }
+  return added;
+}
+
+function extractSourcesFromSteps(
+  steps: unknown,
+  targetMap: Map<string, GroundingSource>
+): boolean {
+  if (!Array.isArray(steps)) return false;
+  let added = false;
+  for (const rawStep of steps) {
+    if (!rawStep || typeof rawStep !== 'object') continue;
+    const step = rawStep as { type?: unknown; content?: unknown };
+    if (step.type === 'model_output' && Array.isArray(step.content)) {
+      for (const rawBlock of step.content) {
+        if (!rawBlock || typeof rawBlock !== 'object') continue;
+        const block = rawBlock as { type?: unknown; annotations?: unknown };
+        if (block.type === 'text') {
+          if (extractUrlCitationsFromAnnotations(block.annotations, targetMap)) {
+            added = true;
+          }
+        }
+      }
+    }
+  }
+  return added;
+}
+
+export interface StreamHistoryCallbacks {
+  onChunk: (text: string) => void;
+  onSources: (sources: GroundingSource[]) => void;
+  onDone: (info: { cached: boolean }) => void;
+  signal?: AbortSignal;
+}
+
+export async function streamMonarchHistory(
+  monarchName: string,
+  targetLanguage = 'English',
+  callbacks: StreamHistoryCallbacks
+): Promise<void> {
+  const key = getCacheKey(monarchName, targetLanguage);
+  const cached = getCachedHistory(key);
+  if (cached) {
+    callbacks.onChunk(cached.text);
+    if (cached.sources.length > 0) {
+      callbacks.onSources(cached.sources);
+    }
+    callbacks.onDone({ cached: true });
+    return;
+  }
+
+  const ai = getGeminiClient();
+  const prompt = buildHistoryPrompt(monarchName, targetLanguage);
+  let lastError: unknown;
+
+  for (const model of GEMINI_MODELS) {
+    const attempts = [true, false]; // Prefer Google Search grounding, fall back to ungrounded if search fails
+    for (const useSearch of attempts) {
+      if (callbacks.signal?.aborted) return;
+
+      let fullText = '';
+      const sourcesMap = new Map<string, GroundingSource>();
+
+      try {
+        const stream = await ai.interactions.create({
+          model,
+          input: prompt,
+          ...(useSearch ? { tools: [{ type: 'google_search' }] } : {}),
+          generation_config: { thinking_level: 'minimal' },
+          stream: true,
+          store: false,
+        });
+
+        for await (const rawEvent of stream) {
+          if (callbacks.signal?.aborted) return;
+          const event = rawEvent as {
+            event_type?: string;
+            delta?: {
+              type?: string;
+              text?: string;
+              annotations?: unknown;
+            };
+            interaction?: {
+              steps?: unknown;
+            };
+          };
+
+          if (event.event_type === 'step.delta' && event.delta) {
+            if (event.delta.type === 'text' && event.delta.text) {
+              fullText += event.delta.text;
+              callbacks.onChunk(event.delta.text);
+            }
+            if (extractUrlCitationsFromAnnotations(event.delta.annotations, sourcesMap)) {
+              callbacks.onSources(Array.from(sourcesMap.values()));
+            }
+          } else if (event.event_type === 'interaction.completed') {
+            if (extractSourcesFromSteps(event.interaction?.steps, sourcesMap)) {
+              callbacks.onSources(Array.from(sourcesMap.values()));
+            }
+          }
+        }
+
+        const finalSources = Array.from(sourcesMap.values());
+        setCachedHistory(key, fullText, finalSources);
+        callbacks.onDone({ cached: false });
+        return;
+      } catch (error: unknown) {
+        lastError = error;
+        if (callbacks.signal?.aborted) return;
+        if (isAuthError(error)) {
+          throw error;
+        }
+        // If we already streamed partial text to the client, don't splice a second response
+        if (fullText.length > 0) {
+          throw error;
+        }
+        // If the model itself isn't found, skip straight to the next model
+        if (isModelNotFoundError(error)) {
+          break;
+        }
+        // If search grounding failed on this model, try ungrounded before falling back
+        if (useSearch) {
+          continue;
+        }
+      }
+    }
+  }
+
+  throw lastError ?? new Error('Failed to fetch monarch history.');
+}
+
+async function generateInteractionWithFallback(
   ai: GoogleGenAI,
-  contents: string,
+  input: string,
   useSearch: boolean
 ) {
   let lastError: unknown;
 
   for (const model of GEMINI_MODELS) {
     try {
-      return await ai.models.generateContent({
+      return await ai.interactions.create({
         model,
-        contents,
-        ...(useSearch ? { config: { tools: [{ googleSearch: {} }] } } : {}),
+        input,
+        ...(useSearch ? { tools: [{ type: 'google_search' }] } : {}),
+        generation_config: { thinking_level: 'minimal' },
+        store: false,
       });
     } catch (error: unknown) {
       lastError = error;
@@ -126,9 +344,11 @@ async function generateWithFallback(
       // If search grounding itself is unsupported on this model/key, retry same model without search
       if (useSearch && !isModelNotFoundError(error)) {
         try {
-          return await ai.models.generateContent({
+          return await ai.interactions.create({
             model,
-            contents,
+            input,
+            generation_config: { thinking_level: 'minimal' },
+            store: false,
           });
         } catch (retryError: unknown) {
           lastError = retryError;
@@ -146,12 +366,14 @@ async function generateWithFallback(
       // Retry once on transient 429/5xx
       const status = getErrorStatus(lastError);
       if (status === 429 || (status >= 500 && status < 600)) {
-        await new Promise((resolve) => setTimeout(resolve, 600));
+        await new Promise((resolve) => setTimeout(resolve, 400));
         try {
-          return await ai.models.generateContent({
+          return await ai.interactions.create({
             model,
-            contents,
-            ...(useSearch ? { config: { tools: [{ googleSearch: {} }] } } : {}),
+            input,
+            ...(useSearch ? { tools: [{ type: 'google_search' }] } : {}),
+            generation_config: { thinking_level: 'minimal' },
+            store: false,
           });
         } catch (retryError: unknown) {
           lastError = retryError;
@@ -168,32 +390,42 @@ async function generateWithFallback(
 export async function generateMonarchHistory(
   monarchName: string,
   targetLanguage = 'English'
-): Promise<{ text: string; sources: GroundingSource[] }> {
-  const ai = getGeminiClient();
-  const prompt = `Search the internet for information about the British monarch ${monarchName}.
-Write a brief history about them in an engaging and accessible tone. Focus on their rise to power, key events during their reign, and their legacy. Keep it concise, around 3-4 paragraphs.
-
-CRITICAL INSTRUCTION: You must translate the information you find on the internet on the fly and write your ENTIRE final response in ${targetLanguage}.`;
-
-  const response = await generateWithFallback(ai, prompt, true);
-
-  const groundingChunks =
-    response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-  const rawSources: GroundingSource[] = [];
-  for (const chunk of groundingChunks) {
-    const web = chunk?.web;
-    if (web?.uri && web?.title) {
-      rawSources.push({ uri: web.uri, title: web.title });
-    }
+): Promise<MonarchHistoryResult> {
+  const key = getCacheKey(monarchName, targetLanguage);
+  const cached = getCachedHistory(key);
+  if (cached) {
+    return cached;
   }
-  const uniqueSources = Array.from(
-    new Map(rawSources.map((item) => [item.uri, item])).values()
-  );
 
-  return {
-    text: response.text ?? '',
-    sources: uniqueSources,
-  };
+  const pending = inFlightHistory.get(key);
+  if (pending) {
+    return pending;
+  }
+
+  const task = (async (): Promise<MonarchHistoryResult> => {
+    const ai = getGeminiClient();
+    const prompt = buildHistoryPrompt(monarchName, targetLanguage);
+    const interaction = await generateInteractionWithFallback(ai, prompt, true);
+
+    const sourcesMap = new Map<string, GroundingSource>();
+    extractSourcesFromSteps(interaction.steps, sourcesMap);
+    const uniqueSources = Array.from(sourcesMap.values());
+    const text = interaction.output_text ?? '';
+
+    setCachedHistory(key, text, uniqueSources);
+    return {
+      text,
+      sources: uniqueSources,
+      cached: false,
+    };
+  })();
+
+  inFlightHistory.set(key, task);
+  try {
+    return await task;
+  } finally {
+    inFlightHistory.delete(key);
+  }
 }
 
 export async function translateMonarchText(
@@ -203,10 +435,10 @@ export async function translateMonarchText(
   const ai = getGeminiClient();
   const prompt = `Translate the following text into ${targetLanguage}. Maintain the original formatting and tone.\n\n${text}`;
 
-  const response = await generateWithFallback(ai, prompt, false);
+  const interaction = await generateInteractionWithFallback(ai, prompt, false);
 
   return {
-    text: response.text ?? '',
+    text: interaction.output_text ?? '',
   };
 }
 

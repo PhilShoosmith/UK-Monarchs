@@ -2,10 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { GoogleGenAI } from '@google/genai';
 
 const GEMINI_MODELS = [
-  'gemini-4-hydrogen',
-  'gemini-3.1-flash-lite',
-  'gemini-2.5-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-helium',
 ] as const;
+
+interface GroundingSource {
+  uri: string;
+  title: string;
+}
 
 interface ServerlessRequest extends IncomingMessage {
   body?: Record<string, unknown> | string;
@@ -27,10 +31,14 @@ function resolveApiKey(): string | undefined {
   return undefined;
 }
 
-function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
+function setCorsHeaders(res: ServerResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+}
+
+function sendJson(res: ServerResponse, statusCode: number, payload: unknown) {
+  setCorsHeaders(res);
   res.setHeader('Content-Type', 'application/json');
   res.statusCode = statusCode;
   res.end(JSON.stringify(payload));
@@ -63,14 +71,82 @@ function getErrorStatus(error: unknown): number {
   return 0;
 }
 
+function isAuthError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return (
+    status === 401 ||
+    status === 403 ||
+    msg.includes('api_key_invalid') ||
+    msg.includes('api key not valid') ||
+    msg.includes('permission_denied')
+  );
+}
+
+function isModelNotFoundError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  const msg = error instanceof Error ? error.message.toLowerCase() : '';
+  return status === 404 || msg.includes('not found') || msg.includes('is not supported');
+}
+
+function extractUrlCitationsFromAnnotations(
+  annotations: unknown,
+  targetMap: Map<string, GroundingSource>
+): boolean {
+  if (!Array.isArray(annotations)) return false;
+  let added = false;
+  for (const raw of annotations) {
+    if (!raw || typeof raw !== 'object') continue;
+    const ann = raw as { type?: unknown; url?: unknown; title?: unknown };
+    if (ann.type === 'url_citation' && typeof ann.url === 'string' && ann.url.trim()) {
+      const uri = ann.url.trim();
+      if (!targetMap.has(uri)) {
+        let title = typeof ann.title === 'string' ? ann.title.trim() : '';
+        if (!title) {
+          try {
+            title = new URL(uri).hostname;
+          } catch {
+            title = uri;
+          }
+        }
+        targetMap.set(uri, { uri, title });
+        added = true;
+      }
+    }
+  }
+  return added;
+}
+
+function extractSourcesFromSteps(
+  steps: unknown,
+  targetMap: Map<string, GroundingSource>
+): boolean {
+  if (!Array.isArray(steps)) return false;
+  let added = false;
+  for (const rawStep of steps) {
+    if (!rawStep || typeof rawStep !== 'object') continue;
+    const step = rawStep as { type?: unknown; content?: unknown };
+    if (step.type === 'model_output' && Array.isArray(step.content)) {
+      for (const rawBlock of step.content) {
+        if (!rawBlock || typeof rawBlock !== 'object') continue;
+        const block = rawBlock as { type?: unknown; annotations?: unknown };
+        if (block.type === 'text') {
+          if (extractUrlCitationsFromAnnotations(block.annotations, targetMap)) {
+            added = true;
+          }
+        }
+      }
+    }
+  }
+  return added;
+}
+
 export default async function handler(
   req: ServerlessRequest,
   res: ServerResponse
 ) {
   if (req.method === 'OPTIONS') {
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    setCorsHeaders(res);
     res.statusCode = 204;
     res.end();
     return;
@@ -89,6 +165,9 @@ export default async function handler(
       typeof body?.targetLanguage === 'string' && body.targetLanguage.trim()
         ? body.targetLanguage.trim()
         : 'English';
+    const wantsStream =
+      body?.stream === true ||
+      String(req.headers.accept || '').includes('text/event-stream');
 
     if (!monarchName) {
       sendJson(res, 400, { error: 'monarchName is required.' });
@@ -113,59 +192,122 @@ export default async function handler(
       },
     });
 
-    const prompt = `Search the internet for information about the British monarch ${monarchName}.
-Write a brief history about them in an engaging and accessible tone. Focus on their rise to power, key events during their reign, and their legacy. Keep it concise, around 3-4 paragraphs.
+    const prompt = `Use Google Search to verify facts and cite sources. Write a concise, engaging history of British monarch ${monarchName} in 2-3 short paragraphs (about 130-160 words) covering their rise to power, key events during their reign, and their legacy. Write the entire response in ${targetLanguage}.`;
 
-CRITICAL INSTRUCTION: You must translate the information you find on the internet on the fly and write your ENTIRE final response in ${targetLanguage}.`;
+    if (wantsStream) {
+      setCorsHeaders(res);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.statusCode = 200;
 
-    let response;
+      const writeEvent = (event: string, data: unknown) => {
+        if (!res.writableEnded) {
+          res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+        }
+      };
+
+      let lastError: unknown;
+      for (const model of GEMINI_MODELS) {
+        for (const useSearch of [true, false]) {
+          let fullText = '';
+          const sourcesMap = new Map<string, GroundingSource>();
+          try {
+            const stream = await ai.interactions.create({
+              model,
+              input: prompt,
+              ...(useSearch ? { tools: [{ type: 'google_search' }] } : {}),
+              generation_config: { thinking_level: 'minimal' },
+              stream: true,
+              store: false,
+            });
+            for await (const rawEvent of stream) {
+              const event = rawEvent as {
+                event_type?: string;
+                delta?: { type?: string; text?: string; annotations?: unknown };
+                interaction?: { steps?: unknown };
+              };
+              if (event.event_type === 'step.delta' && event.delta) {
+                if (event.delta.type === 'text' && event.delta.text) {
+                  fullText += event.delta.text;
+                  writeEvent('chunk', { text: event.delta.text });
+                }
+                if (extractUrlCitationsFromAnnotations(event.delta.annotations, sourcesMap)) {
+                  writeEvent('sources', { sources: Array.from(sourcesMap.values()) });
+                }
+              } else if (event.event_type === 'interaction.completed') {
+                if (extractSourcesFromSteps(event.interaction?.steps, sourcesMap)) {
+                  writeEvent('sources', { sources: Array.from(sourcesMap.values()) });
+                }
+              }
+            }
+            writeEvent('done', { cached: false });
+            res.end();
+            return;
+          } catch (err: unknown) {
+            lastError = err;
+            if (isAuthError(err) || fullText.length > 0) {
+              const message = err instanceof Error ? err.message : 'Failed to fetch monarch history.';
+              writeEvent('error', { error: message });
+              res.end();
+              return;
+            }
+            if (isModelNotFoundError(err)) break;
+          }
+        }
+      }
+      const message =
+        lastError instanceof Error ? lastError.message : 'Failed to fetch monarch history.';
+      writeEvent('error', { error: message });
+      res.end();
+      return;
+    }
+
+    let interaction;
     let lastError: unknown;
     for (const model of GEMINI_MODELS) {
       try {
-        response = await ai.models.generateContent({
+        interaction = await ai.interactions.create({
           model,
-          contents: prompt,
-          config: { tools: [{ googleSearch: {} }] },
+          input: prompt,
+          tools: [{ type: 'google_search' }],
+          generation_config: { thinking_level: 'minimal' },
+          store: false,
         });
         break;
       } catch (err: unknown) {
         lastError = err;
-        const status = getErrorStatus(err);
-        const msg = err instanceof Error ? err.message.toLowerCase() : '';
-        if (status === 401 || status === 403 || msg.includes('api_key_invalid')) {
+        if (isAuthError(err)) {
           throw err;
         }
-        if (status !== 404 && !msg.includes('not found')) {
+        if (!isModelNotFoundError(err)) {
           try {
-            response = await ai.models.generateContent({ model, contents: prompt });
+            interaction = await ai.interactions.create({
+              model,
+              input: prompt,
+              generation_config: { thinking_level: 'minimal' },
+              store: false,
+            });
             break;
           } catch (retryErr: unknown) {
             lastError = retryErr;
+            if (isAuthError(retryErr)) throw retryErr;
           }
         }
       }
     }
 
-    if (!response) {
+    if (!interaction) {
       throw lastError ?? new Error('Failed to generate monarch history.');
     }
 
-    const groundingChunks =
-      response.candidates?.[0]?.groundingMetadata?.groundingChunks ?? [];
-    const rawSources: Array<{ uri: string; title: string }> = [];
-    for (const chunk of groundingChunks) {
-      const web = chunk?.web;
-      if (web?.uri && web?.title) {
-        rawSources.push({ uri: web.uri, title: web.title });
-      }
-    }
-    const uniqueSources = Array.from(
-      new Map(rawSources.map((item) => [item.uri, item])).values()
-    );
+    const sourcesMap = new Map<string, GroundingSource>();
+    extractSourcesFromSteps(interaction.steps, sourcesMap);
 
     sendJson(res, 200, {
-      text: response.text ?? '',
-      sources: uniqueSources,
+      text: interaction.output_text ?? '',
+      sources: Array.from(sourcesMap.values()),
     });
   } catch (error: unknown) {
     console.error('Error in serverless /api/monarch/learn-more:', error);

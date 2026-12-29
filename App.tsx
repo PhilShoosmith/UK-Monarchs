@@ -38,6 +38,49 @@ interface GroundingSource {
   title: string;
 }
 
+interface CachedMonarchHistory {
+  text: string;
+  sources: GroundingSource[];
+  expiresAt: number;
+}
+
+const LEARN_MORE_CACHE_KEY = 'uk_monarchs_learn_more_cache_v1';
+const LEARN_MORE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const LEARN_MORE_MAX_CACHE_ENTRIES = 60;
+
+function readLearnMoreCache(): Map<string, CachedMonarchHistory> {
+  const map = new Map<string, CachedMonarchHistory>();
+  try {
+    const raw = localStorage.getItem(LEARN_MORE_CACHE_KEY);
+    if (!raw) return map;
+    const parsed = JSON.parse(raw) as Record<string, CachedMonarchHistory>;
+    const now = Date.now();
+    for (const [key, entry] of Object.entries(parsed)) {
+      if (
+        entry &&
+        typeof entry.text === 'string' &&
+        Array.isArray(entry.sources) &&
+        typeof entry.expiresAt === 'number' &&
+        entry.expiresAt > now
+      ) {
+        map.set(key, entry);
+      }
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return map;
+}
+
+function writeLearnMoreCache(map: Map<string, CachedMonarchHistory>): void {
+  try {
+    const entries = Array.from(map.entries()).slice(-LEARN_MORE_MAX_CACHE_ENTRIES);
+    localStorage.setItem(LEARN_MORE_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const periodToGradientMap: { [key: string]: string } = {
   'Anglo-Saxon & Danish': 'from-amber-800',
   'Norman & Plantagenet': 'from-red-800',
@@ -266,6 +309,9 @@ const App: React.FC = () => {
   const [ragContent, setRagContent] = useState<{ title: string; text: string; imageUrl?: string; } | null>(null);
   const [ragSources, setRagSources] = useState<GroundingSource[]>([]);
   const [isRagLoading, setIsRagLoading] = useState<boolean>(false);
+  const [isRagStreaming, setIsRagStreaming] = useState<boolean>(false);
+  const ragCacheRef = useRef<Map<string, CachedMonarchHistory> | null>(null);
+  const ragAbortRef = useRef<AbortController | null>(null);
 
   const [isInstructionsOpen, setIsInstructionsOpen] = useState<boolean>(false);
   const [isProgressOpen, setIsProgressOpen] = useState<boolean>(false);
@@ -751,24 +797,127 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
   const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
   const handleLearnMore = useCallback(async (monarch: Monarch) => {
+    ragAbortRef.current?.abort();
+    const abortController = new AbortController();
+    ragAbortRef.current = abortController;
+
+    const targetLanguage = i18n.language?.startsWith('zh') ? 'Chinese' : i18n.language?.startsWith('ar') ? 'Arabic' : i18n.language?.startsWith('es') ? 'Spanish' : i18n.language?.startsWith('hi') ? 'Hindi' : i18n.language?.startsWith('ja') ? 'Japanese' : i18n.language?.startsWith('fr') ? 'French' : 'English';
+    const cacheKey = `${monarch.name.trim().toLowerCase()}::${targetLanguage.toLowerCase()}`;
+
+    if (!ragCacheRef.current) {
+      ragCacheRef.current = readLearnMoreCache();
+    }
+    const cached = ragCacheRef.current.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now() && cached.text.trim()) {
+      setIsRagModalOpen(true);
+      setIsRagLoading(false);
+      setIsRagStreaming(false);
+      setRagContent({ title: monarch.name, text: cached.text, imageUrl: monarch.imageUrl });
+      setRagSources(cached.sources);
+      return;
+    }
+
     setIsRagModalOpen(true);
     setIsRagLoading(true);
+    setIsRagStreaming(false);
     setRagContent({ title: monarch.name, text: '', imageUrl: monarch.imageUrl });
     setRagSources([]);
 
     try {
-      const targetLanguage = i18n.language?.startsWith('zh') ? 'Chinese' : i18n.language?.startsWith('ar') ? 'Arabic' : i18n.language?.startsWith('es') ? 'Spanish' : i18n.language?.startsWith('hi') ? 'Hindi' : i18n.language?.startsWith('ja') ? 'Japanese' : i18n.language?.startsWith('fr') ? 'French' : 'English';
-
       const response = await fetch(`${apiBaseUrl}/api/monarch/learn-more`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream, application/json',
+        },
         body: JSON.stringify({
           monarchName: monarch.name,
           targetLanguage,
+          stream: true,
         }),
+        signal: abortController.signal,
       });
 
       const contentType = response.headers.get('content-type') || '';
+
+      if (response.ok && contentType.includes('text/event-stream') && response.body) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let accumulatedText = '';
+        let accumulatedSources: GroundingSource[] = [];
+        let streamError: string | null = null;
+
+        const processBlock = (block: string) => {
+          const lines = block.split('\n');
+          let eventType = 'message';
+          const dataLines: string[] = [];
+          for (const line of lines) {
+            if (line.startsWith('event:')) {
+              eventType = line.slice(6).trim();
+            } else if (line.startsWith('data:')) {
+              dataLines.push(line.slice(5).trim());
+            }
+          }
+          if (dataLines.length === 0) return;
+          const payload = JSON.parse(dataLines.join('\n')) as {
+            text?: string;
+            sources?: GroundingSource[];
+            error?: string;
+          };
+
+          if (eventType === 'chunk' && typeof payload.text === 'string' && payload.text) {
+            if (!accumulatedText) {
+              setIsRagLoading(false);
+              setIsRagStreaming(true);
+            }
+            accumulatedText += payload.text;
+            setRagContent({
+              title: monarch.name,
+              text: accumulatedText,
+              imageUrl: monarch.imageUrl,
+            });
+          } else if (eventType === 'sources' && Array.isArray(payload.sources)) {
+            accumulatedSources = payload.sources;
+            setRagSources(accumulatedSources);
+          } else if (eventType === 'error') {
+            streamError = payload.error || 'Failed to fetch monarch history.';
+          }
+        };
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
+          const parts = buffer.split('\n\n');
+          buffer = parts.pop() || '';
+          for (const part of parts) {
+            if (part.trim()) {
+              processBlock(part);
+            }
+          }
+        }
+        if (buffer.trim()) {
+          processBlock(buffer);
+        }
+
+        if (abortController.signal.aborted) return;
+
+        if (streamError && !accumulatedText) {
+          throw new Error(streamError);
+        }
+
+        if (accumulatedText.trim()) {
+          ragCacheRef.current.set(cacheKey, {
+            text: accumulatedText.trim(),
+            sources: accumulatedSources,
+            expiresAt: Date.now() + LEARN_MORE_CACHE_TTL_MS,
+          });
+          writeLearnMoreCache(ragCacheRef.current);
+        }
+        return;
+      }
+
       const data = contentType.includes('application/json') ? await response.json() : null;
       if (!response.ok || !data) {
         if (!contentType.includes('application/json')) {
@@ -779,10 +928,21 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
         throw new Error(data?.error || `Request failed with status ${response.status}`);
       }
 
-      setRagContent({ title: monarch.name, text: data.text || '', imageUrl: monarch.imageUrl });
+      const text = data.text || '';
       const sources: GroundingSource[] = Array.isArray(data.sources) ? data.sources : [];
+      setRagContent({ title: monarch.name, text, imageUrl: monarch.imageUrl });
       setRagSources(sources);
+
+      if (text.trim()) {
+        ragCacheRef.current.set(cacheKey, {
+          text: text.trim(),
+          sources,
+          expiresAt: Date.now() + LEARN_MORE_CACHE_TTL_MS,
+        });
+        writeLearnMoreCache(ragCacheRef.current);
+      }
     } catch (error) {
+      if (abortController.signal.aborted) return;
       console.error("Error fetching data from Gemini API", error);
       const detail = error instanceof Error && error.message ? `\n\n(${error.message})` : '';
       setRagContent({
@@ -791,11 +951,19 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
         imageUrl: monarch.imageUrl,
       });
     } finally {
-      setIsRagLoading(false);
+      if (!abortController.signal.aborted) {
+        setIsRagLoading(false);
+        setIsRagStreaming(false);
+      }
     }
   }, [apiBaseUrl, t, i18n.language]);
 
-  const closeRagModal = () => setIsRagModalOpen(false);
+  const closeRagModal = () => {
+    ragAbortRef.current?.abort();
+    setIsRagModalOpen(false);
+    setIsRagLoading(false);
+    setIsRagStreaming(false);
+  };
 
   const getPeriodForMonarch = (monarch: Monarch | undefined): (typeof HISTORICAL_PERIODS)[0] | null => {
     if (!monarch) return null;
@@ -1101,6 +1269,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
           <RAGModal
             isOpen={isRagModalOpen}
             isLoading={isRagLoading}
+            isStreaming={isRagStreaming}
             content={ragContent}
             sources={ragSources}
             onClose={closeRagModal}

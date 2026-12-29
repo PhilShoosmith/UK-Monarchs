@@ -6,6 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   generateMonarchHistory,
+  streamMonarchHistory,
   translateMonarchText,
   isGeminiConfigured,
   extractErrorInfo,
@@ -42,19 +43,67 @@ async function startServer() {
   });
 
   app.post('/api/monarch/learn-more', async (req: Request, res: Response) => {
-    try {
-      const monarchName =
-        typeof req.body?.monarchName === 'string' ? req.body.monarchName.trim() : '';
-      const targetLanguage =
-        typeof req.body?.targetLanguage === 'string' && req.body.targetLanguage.trim()
-          ? req.body.targetLanguage.trim()
-          : 'English';
+    const monarchName =
+      typeof req.body?.monarchName === 'string' ? req.body.monarchName.trim() : '';
+    const targetLanguage =
+      typeof req.body?.targetLanguage === 'string' && req.body.targetLanguage.trim()
+        ? req.body.targetLanguage.trim()
+        : 'English';
+    const wantsStream =
+      req.body?.stream === true ||
+      (req.headers.accept || '').includes('text/event-stream');
 
-      if (!monarchName) {
-        res.status(400).json({ error: 'monarchName is required.' });
-        return;
+    if (!monarchName) {
+      res.status(400).json({ error: 'monarchName is required.' });
+      return;
+    }
+
+    if (wantsStream) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+
+      const abortController = new AbortController();
+      const handleClose = () => {
+        if (!res.writableEnded) {
+          abortController.abort();
+        }
+      };
+      res.on('close', handleClose);
+
+      const writeEvent = (event: string, data: unknown) => {
+        if (res.writableEnded || abortController.signal.aborted) return;
+        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      };
+
+      try {
+        await streamMonarchHistory(monarchName, targetLanguage, {
+          signal: abortController.signal,
+          onChunk: (text) => writeEvent('chunk', { text }),
+          onSources: (sources) => writeEvent('sources', { sources }),
+          onDone: (info) => writeEvent('done', info),
+        });
+      } catch (error: unknown) {
+        if (!abortController.signal.aborted) {
+          console.error('Error streaming /api/monarch/learn-more:', error);
+          const { message } = extractErrorInfo(
+            error,
+            'Failed to fetch monarch history.'
+          );
+          writeEvent('error', { error: message });
+        }
+      } finally {
+        res.off('close', handleClose);
+        if (!res.writableEnded) {
+          res.end();
+        }
       }
+      return;
+    }
 
+    try {
       const result = await generateMonarchHistory(monarchName, targetLanguage);
       res.json(result);
     } catch (error: unknown) {

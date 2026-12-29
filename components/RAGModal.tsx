@@ -4,12 +4,13 @@ import { useTranslation } from 'react-i18next';
 interface RAGModalProps {
   isOpen: boolean;
   isLoading: boolean;
+  isStreaming?: boolean;
   content: { title: string; text: string; imageUrl?: string; } | null;
   sources: { uri: string; title: string }[];
   onClose: () => void;
 }
 
-const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, content, sources, onClose }) => {
+const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, isStreaming = false, content, sources, onClose }) => {
   const { t } = useTranslation();
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -29,6 +30,8 @@ const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, content, sources
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const paragraphs = content?.text?.split('\n').filter(p => p.trim()) ?? [];
 
   return (
     <div 
@@ -77,16 +80,21 @@ const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, content, sources
           ) : (
             <>
               <div className="text-slate-300 leading-relaxed space-y-4">
-                {content?.text?.split('\n').filter(p => p.trim()).map((paragraph, index) => (
-                    <p key={index}>{paragraph}</p>
+                {paragraphs.map((paragraph, index) => (
+                    <p key={index}>
+                      {paragraph}
+                      {isStreaming && index === paragraphs.length - 1 && (
+                        <span className="inline-block w-2 h-4 ml-1 align-middle bg-blue-400/80 rounded-sm animate-pulse" aria-hidden="true" />
+                      )}
+                    </p>
                 ))}
               </div>
-              {sources.length > 0 && (
+              {sources.length > 0 ? (
                 <div className="mt-6 pt-4 border-t border-slate-700">
                   <h3 className="text-lg font-semibold text-slate-200 mb-2">{t("Sources")}</h3>
                   <ul className="list-disc list-inside space-y-1">
                     {sources.map((source, index) => (
-                      <li key={index} className="truncate">
+                      <li key={source.uri || index} className="truncate">
                         <a 
                           href={source.uri} 
                           target="_blank" 
@@ -100,7 +108,11 @@ const RAGModal: React.FC<RAGModalProps> = ({ isOpen, isLoading, content, sources
                     ))}
                   </ul>
                 </div>
-              )}
+              ) : isStreaming ? (
+                <div className="mt-6 pt-4 border-t border-slate-700">
+                  <p className="text-sm text-slate-400 animate-pulse">{t("Loading sources...")}</p>
+                </div>
+              ) : null}
             </>
           )}
         </div>
