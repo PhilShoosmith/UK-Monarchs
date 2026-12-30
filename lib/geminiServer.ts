@@ -428,18 +428,174 @@ export async function generateMonarchHistory(
   }
 }
 
+interface TranslationCacheEntry {
+  value: string;
+  expiresAt: number;
+}
+
+const TRANSLATION_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_TRANSLATION_CACHE_SIZE = 5000;
+const translationCache = new Map<string, TranslationCacheEntry>();
+
+function getTranslationCacheKey(text: string, targetLanguage: string): string {
+  return `${targetLanguage.trim().toLowerCase()}::${text}`;
+}
+
+function getCachedTranslation(text: string, targetLanguage: string): string | null {
+  const key = getTranslationCacheKey(text, targetLanguage);
+  const entry = translationCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    translationCache.delete(key);
+    return null;
+  }
+  translationCache.delete(key);
+  translationCache.set(key, entry);
+  return entry.value;
+}
+
+function setCachedTranslation(text: string, targetLanguage: string, value: string): void {
+  const trimmed = value.trim();
+  if (!trimmed) return;
+  const key = getTranslationCacheKey(text, targetLanguage);
+  if (translationCache.size >= MAX_TRANSLATION_CACHE_SIZE) {
+    const oldestKey = translationCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      translationCache.delete(oldestKey);
+    }
+  }
+  translationCache.set(key, {
+    value: trimmed,
+    expiresAt: Date.now() + TRANSLATION_CACHE_TTL_MS,
+  });
+}
+
 export async function translateMonarchText(
   text: string,
   targetLanguage = 'English'
 ): Promise<{ text: string }> {
+  const cached = getCachedTranslation(text, targetLanguage);
+  if (cached) {
+    return { text: cached };
+  }
+
   const ai = getGeminiClient();
   const prompt = `Translate the following text into ${targetLanguage}. Maintain the original formatting and tone.\n\n${text}`;
 
   const interaction = await generateInteractionWithFallback(ai, prompt, false);
+  const translated = interaction.output_text?.trim() ?? '';
+  if (translated) {
+    setCachedTranslation(text, targetLanguage, translated);
+  }
 
   return {
-    text: interaction.output_text ?? '',
+    text: translated || text,
   };
+}
+
+export async function translateMonarchTextsBatch(
+  texts: string[],
+  targetLanguage = 'English'
+): Promise<{ translations: Record<string, string>; cachedCount: number }> {
+  const uniqueTexts = Array.from(
+    new Set(texts.map((item) => item.trim()).filter(Boolean))
+  ).slice(0, 120);
+
+  const translations: Record<string, string> = {};
+  if (uniqueTexts.length === 0 || targetLanguage.trim().toLowerCase() === 'english') {
+    for (const item of uniqueTexts) {
+      translations[item] = item;
+    }
+    return { translations, cachedCount: uniqueTexts.length };
+  }
+
+  const uncached: string[] = [];
+  let cachedCount = 0;
+
+  for (const item of uniqueTexts) {
+    const hit = getCachedTranslation(item, targetLanguage);
+    if (hit) {
+      translations[item] = hit;
+      cachedCount++;
+    } else {
+      uncached.push(item);
+    }
+  }
+
+  if (uncached.length === 0) {
+    return { translations, cachedCount };
+  }
+
+  const ai = getGeminiClient();
+  const prompt = `Translate each historical name, title, date notation (e.g. "m. 856", "c. 800", "d. 888", "Present"), or historical note in the JSON array below into natural, historically accurate ${targetLanguage}.
+Return a JSON object with a single key "translations" containing an array of strings with the EXACT SAME LENGTH (${uncached.length}) and in the EXACT SAME ORDER as the input array. Do not merge, skip, or reorder items. Keep numeric years intact.
+
+Input JSON array:
+${JSON.stringify(uncached)}`;
+
+  let lastError: unknown;
+  for (const model of GEMINI_MODELS) {
+    try {
+      const interaction = await ai.interactions.create({
+        model,
+        input: prompt,
+        generation_config: { thinking_level: 'minimal' },
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              translations: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+            },
+            required: ['translations'],
+          },
+        },
+        store: false,
+      });
+
+      const rawJson = interaction.output_text?.trim() || '{}';
+      const parsed = JSON.parse(rawJson) as { translations?: unknown };
+      if (Array.isArray(parsed.translations) && parsed.translations.length === uncached.length) {
+        for (let i = 0; i < uncached.length; i++) {
+          const src = uncached[i];
+          const translated =
+            typeof parsed.translations[i] === 'string' && parsed.translations[i].trim()
+              ? parsed.translations[i].trim()
+              : src;
+          translations[src] = translated;
+          setCachedTranslation(src, targetLanguage, translated);
+        }
+        return { translations, cachedCount };
+      }
+
+      // If array length drifted slightly, populate what we can safely
+      if (Array.isArray(parsed.translations)) {
+        for (let i = 0; i < uncached.length; i++) {
+          const src = uncached[i];
+          const candidate = parsed.translations[i];
+          const translated =
+            typeof candidate === 'string' && candidate.trim() ? candidate.trim() : src;
+          translations[src] = translated;
+        }
+        return { translations, cachedCount };
+      }
+    } catch (error: unknown) {
+      lastError = error;
+      if (isAuthError(error)) {
+        throw error;
+      }
+      if (isModelNotFoundError(error)) {
+        continue;
+      }
+      throw error;
+    }
+  }
+
+  throw lastError ?? new Error('Failed to translate batch content.');
 }
 
 export function extractErrorInfo(

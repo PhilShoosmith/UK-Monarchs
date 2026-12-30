@@ -8,6 +8,7 @@ import {
   generateMonarchHistory,
   streamMonarchHistory,
   translateMonarchText,
+  translateMonarchTextsBatch,
   isGeminiConfigured,
   extractErrorInfo,
 } from './lib/geminiServer.ts';
@@ -118,14 +119,27 @@ async function startServer() {
 
   app.post('/api/monarch/translate', async (req: Request, res: Response) => {
     try {
-      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
       const targetLanguage =
         typeof req.body?.targetLanguage === 'string' && req.body.targetLanguage.trim()
           ? req.body.targetLanguage.trim()
           : 'English';
 
+      if (Array.isArray(req.body?.texts)) {
+        const texts = req.body.texts.filter(
+          (item: unknown): item is string => typeof item === 'string' && item.trim().length > 0
+        );
+        if (texts.length === 0) {
+          res.json({ translations: {}, cachedCount: 0 });
+          return;
+        }
+        const result = await translateMonarchTextsBatch(texts, targetLanguage);
+        res.json(result);
+        return;
+      }
+
+      const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
       if (!text) {
-        res.status(400).json({ error: 'text is required.' });
+        res.status(400).json({ error: 'text or texts is required.' });
         return;
       }
 

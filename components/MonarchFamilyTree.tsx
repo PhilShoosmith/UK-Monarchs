@@ -4,6 +4,7 @@ import { getMonarchFamily, PersonNode } from '../data/monarchFamilies';
 import { getTenureHighlights } from '../data/tenureHighlights';
 import { TenureHighlightsSection } from './TenureHighlightsSection';
 import { useTranslation } from 'react-i18next';
+import { useDynamicTranslations } from '../hooks/useDynamicTranslations';
 import { Crown, ChevronLeft, ChevronRight, Heart, Users, Sparkles, Info, ArrowDown, User } from 'lucide-react';
 
 interface MonarchFamilyTreeProps {
@@ -60,6 +61,48 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
     return getTenureHighlights(currentMonarch.id);
   }, [currentMonarch]);
 
+  const dynamicTexts = useMemo(() => {
+    const list: Array<string | undefined> = [];
+    if (family) {
+      list.push(family.notes);
+      const pushPerson = (p?: PersonNode) => {
+        if (!p) return;
+        list.push(p.name, p.dates, p.notes, p.relation);
+      };
+      pushPerson(family.parents.father);
+      pushPerson(family.parents.mother);
+      for (const group of family.spouses) {
+        pushPerson(group.spouse);
+        list.push(group.marriageDate);
+        for (const child of group.children) {
+          pushPerson(child);
+        }
+      }
+      if (family.otherChildren) {
+        for (const child of family.otherChildren) {
+          pushPerson(child);
+        }
+      }
+    }
+    if (tenureHighlights) {
+      list.push(tenureHighlights.reignPeriod, tenureHighlights.contemporaryContext);
+      for (const hl of tenureHighlights.keyHighlights) {
+        list.push(hl);
+      }
+      const allLeaders = [
+        ...tenureHighlights.ukPrimeMinisters,
+        ...tenureHighlights.usPresidents,
+        ...tenureHighlights.frenchRulers,
+      ];
+      for (const leader of allLeaders) {
+        list.push(leader.name, leader.title, leader.partyOrDynasty, leader.years, leader.note);
+      }
+    }
+    return list;
+  }, [family, tenureHighlights]);
+
+  const { tr, isTranslating } = useDynamicTranslations(dynamicTexts);
+
   const currentIndex = useMemo(() => {
     return monarchs.findIndex((m) => m.id === currentMonarch.id);
   }, [monarchs, currentMonarch]);
@@ -115,7 +158,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
           {targetMonarchObj?.imageUrl ? (
             <img
               src={targetMonarchObj.imageUrl}
-              alt={person.name}
+              alt={tr(person.name)}
               className="w-10 h-10 rounded-full object-cover border border-amber-400/50 flex-shrink-0"
               loading="lazy"
               referrerPolicy="no-referrer"
@@ -144,7 +187,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <h4 className="text-sm font-semibold text-white truncate max-w-full">
-                {t(person.name)}
+                {tr(person.name)}
               </h4>
               {options.roleLabel && (
                 <span className="text-[10px] font-medium text-slate-400 bg-slate-700/60 px-1.5 py-0.5 rounded">
@@ -154,15 +197,15 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
             </div>
 
             {person.dates && (
-              <p className="text-xs text-amber-300/80 font-mono mt-0.5">{person.dates}</p>
+              <p className="text-xs text-amber-300/80 font-mono mt-0.5">{tr(person.dates)}</p>
             )}
 
             {options.marriageDate && (
-              <p className="text-xs text-pink-300/90 italic mt-0.5">{options.marriageDate}</p>
+              <p className="text-xs text-pink-300/90 italic mt-0.5">{tr(options.marriageDate)}</p>
             )}
 
             {person.notes && (
-              <p className="text-xs text-slate-300 mt-1 leading-snug">{t(person.notes)}</p>
+              <p className="text-xs text-slate-300 mt-1 leading-snug">{tr(person.notes)}</p>
             )}
 
             {isTargetMonarch && (
@@ -203,7 +246,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
             disabled={currentIndex <= 0}
             className="p-2 bg-slate-700/70 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl transition-colors border border-slate-600"
             title={t("Previous Monarch")}
-            aria-label="Previous Monarch"
+            aria-label={t("Previous Monarch")}
           >
             <ChevronLeft className="w-5 h-5 text-slate-200" />
           </button>
@@ -213,11 +256,11 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
               value={currentMonarch.id}
               onChange={(e) => onSelectMonarch(Number(e.target.value))}
               className="w-full bg-slate-900 border border-slate-600 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium cursor-pointer"
-              aria-label="Select monarch to view family tree"
+              aria-label={t("Select monarch to view family tree")}
             >
               {monarchs.map((m, idx) => (
                 <option key={m.id} value={m.id}>
-                  {idx + 1}. {m.name} ({m.reignStart}–{m.reignEnd || t('Present')})
+                  {idx + 1}. {t(m.name)} ({m.reignStart}–{m.reignEnd || t('Present')})
                 </option>
               ))}
             </select>
@@ -228,14 +271,21 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
             disabled={currentIndex >= monarchs.length - 1}
             className="p-2 bg-slate-700/70 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed rounded-xl transition-colors border border-slate-600"
             title={t("Next Monarch")}
-            aria-label="Next Monarch"
+            aria-label={t("Next Monarch")}
           >
             <ChevronRight className="w-5 h-5 text-slate-200" />
           </button>
         </div>
 
-        <div className="text-xs text-slate-400 font-mono hidden md:block">
-          {currentIndex + 1} / {monarchs.length}
+        <div className="flex items-center gap-2 text-xs text-slate-400 font-mono">
+          {isTranslating && (
+            <span className="text-amber-300/90 font-sans animate-pulse">
+              {t("Translating...")}
+            </span>
+          )}
+          <span className="hidden md:inline">
+            {currentIndex + 1} / {monarchs.length}
+          </span>
         </div>
       </div>
 
@@ -246,7 +296,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
             {currentMonarch.imageUrl ? (
               <img
                 src={currentMonarch.imageUrl}
-                alt={currentMonarch.name}
+                alt={t(currentMonarch.name)}
                 className="w-32 h-40 sm:w-36 sm:h-44 object-cover rounded-xl bg-slate-900"
                 referrerPolicy="no-referrer"
                 onError={(e) => { e.currentTarget.style.display = 'none'; }}
@@ -260,7 +310,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
           {currentMonarch.coatOfArmsUrl && (
             <img
               src={currentMonarch.coatOfArmsUrl}
-              alt="Coat of Arms"
+              alt={t("Royal Coat of Arms")}
               className="absolute -bottom-3 -right-3 w-12 h-12 rounded-full p-1 bg-slate-900 border border-amber-400/50 shadow-md object-contain"
               referrerPolicy="no-referrer"
             />
@@ -285,7 +335,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
             {t(currentMonarch.name)}
           </h2>
 
-          <p className="text-sm font-medium text-amber-200/80 italic">{currentMonarch.title}</p>
+          <p className="text-sm font-medium text-amber-200/80 italic">{t(currentMonarch.title)}</p>
 
           <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
             {t(currentMonarch.context)}
@@ -294,7 +344,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
           {family?.notes && (
             <div className="mt-2 text-xs text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2.5 flex items-start gap-2 text-left">
               <Info className="w-4 h-4 text-amber-400 flex-shrink-0 mt-0.5" />
-              <span>{t(family.notes)}</span>
+              <span>{tr(family.notes)}</span>
             </div>
           )}
         </div>
@@ -361,10 +411,11 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
                   {renderPersonCard(group.spouse, {
                     isSpouse: true,
                     marriageDate: group.marriageDate,
-                    roleLabel:
-                      family.spouses.length > 1
-                        ? t("Wife {{num}}", { num: index + 1 })
-                        : t("Spouse"),
+                    roleLabel: group.spouse.relation
+                      ? tr(group.spouse.relation)
+                      : family.spouses.length > 1
+                      ? t("Wife {{num}}", { num: index + 1 })
+                      : t("Spouse"),
                   })}
                 </div>
               ))}
@@ -413,7 +464,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
                       <div className="flex items-center gap-2 pb-1 border-b border-slate-700/60">
                         <Heart className="w-3.5 h-3.5 text-pink-400" />
                         <h4 className="text-xs font-bold text-pink-300 uppercase tracking-wide">
-                          {t("Children with {{name}}", { name: group.spouse.name })}
+                          {t("Children with {{name}}", { name: tr(group.spouse.name) })}
                         </h4>
                       </div>
                     )}
@@ -421,7 +472,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
                       {group.children.map((child) =>
                         renderPersonCard(child, {
                           isChild: true,
-                          roleLabel: child.relation || t("Child"),
+                          roleLabel: child.relation ? tr(child.relation) : t("Child"),
                         })
                       )}
                     </div>
@@ -442,7 +493,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
                     {family.otherChildren.map((child) =>
                       renderPersonCard(child, {
                         isChild: true,
-                        roleLabel: child.relation || t("Child"),
+                        roleLabel: child.relation ? tr(child.relation) : t("Child"),
                       })
                     )}
                   </div>
@@ -455,10 +506,11 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
                 {t("No known children")}
               </p>
               <p className="text-xs text-slate-400">
-                {family?.notes ||
-                  t(
-                    "This monarch had no known surviving legitimate children to inherit the crown."
-                  )}
+                {family?.notes
+                  ? tr(family.notes)
+                  : t(
+                      "This monarch had no known surviving legitimate children to inherit the crown."
+                    )}
               </p>
             </div>
           )}
@@ -466,7 +518,7 @@ export const MonarchFamilyTree: React.FC<MonarchFamilyTreeProps> = ({
 
         {/* Section: Tenure Highlights */}
         {tenureHighlights && (
-          <TenureHighlightsSection tenure={tenureHighlights} />
+          <TenureHighlightsSection tenure={tenureHighlights} translateText={tr} />
         )}
       </div>
     </div>

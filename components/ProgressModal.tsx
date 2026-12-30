@@ -262,10 +262,13 @@ const ProgressModal: React.FC<ProgressModalProps> = ({
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className={`text-sm font-bold ${row.textColor}`}>{row.label}</span>
                         <span className="text-[11px] font-mono text-slate-400">
-                          {row.config.displayRange}
+                          {row.config.displayRange.replace('Present', t('Present'))}
                         </span>
                         <span className="text-[10px] font-mono text-slate-500">
-                          {row.config.roundDuration}s · ±{row.config.yearTolerance}y
+                          {t('{{seconds}}s · ±{{years}}y', {
+                            seconds: row.config.roundDuration,
+                            years: row.config.yearTolerance,
+                          })}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 text-[11px] text-slate-400 mt-0.5 flex-wrap">
