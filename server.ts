@@ -12,6 +12,43 @@ import {
   isGeminiConfigured,
   extractErrorInfo,
 } from './lib/geminiServer.ts';
+import {
+  DEFAULT_CANONICAL_FALLBACK,
+  buildRobotsTxt,
+  buildSitemapXml,
+  extractLangFromPath,
+  injectSeoIntoHtml,
+  normalizeSeoLang,
+} from './lib/seoConfig.ts';
+import type { SupportedSeoLang } from './lib/seoConfig.ts';
+
+function resolveBaseUrl(req: Request): string {
+  const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (configured && /^https?:\/\//i.test(configured)) {
+    return configured;
+  }
+  const forwardedProto = (req.headers['x-forwarded-proto'] as string | undefined)
+    ?.split(',')[0]
+    ?.trim();
+  const proto = forwardedProto || req.protocol || 'http';
+  const forwardedHost = (req.headers['x-forwarded-host'] as string | undefined)
+    ?.split(',')[0]
+    ?.trim();
+  const host = forwardedHost || req.get('host');
+  if (host) {
+    return `${proto}://${host}`;
+  }
+  return DEFAULT_CANONICAL_FALLBACK;
+}
+
+function resolveRequestedSeoLang(req: Request): SupportedSeoLang {
+  const pathLang = extractLangFromPath(req.path);
+  if (pathLang) return pathLang;
+  if (typeof req.query.lang === 'string' && req.query.lang.trim()) {
+    return normalizeSeoLang(req.query.lang);
+  }
+  return 'en';
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -159,13 +196,52 @@ async function startServer() {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(resolveBaseUrl(req)));
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildSitemapXml(resolveBaseUrl(req)));
+  });
+
   const distPath = path.resolve(__dirname, 'dist');
   const distIndexPath = path.join(distPath, 'index.html');
+  const sourceIndexPath = path.resolve(__dirname, 'index.html');
   const shouldUseViteDev = isDevMode || !fs.existsSync(distIndexPath);
 
+  const isHtmlPageRoute = (pathname: string): boolean => {
+    if (pathname === '/' || pathname === '/index.html') return true;
+    if (/^\/(en|fr|es|zh|hi|ar|ja)\/?$/i.test(pathname)) return true;
+    return false;
+  };
+
   const serveStaticDist = () => {
+    let cachedDistHtml = '';
+    const getDistHtml = () => {
+      if (!cachedDistHtml && fs.existsSync(distIndexPath)) {
+        cachedDistHtml = fs.readFileSync(distIndexPath, 'utf8');
+      }
+      return cachedDistHtml;
+    };
+
+    app.get(
+      ['/', '/index.html', '/en', '/en/', '/fr', '/fr/', '/es', '/es/', '/zh', '/zh/', '/hi', '/hi/', '/ar', '/ar/', '/ja', '/ja/'],
+      (req: Request, res: Response) => {
+        const lang = resolveRequestedSeoLang(req);
+        const html = injectSeoIntoHtml(getDistHtml(), lang, resolveBaseUrl(req));
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.send(html);
+      }
+    );
+
     app.use(
       express.static(distPath, {
+        index: false,
         setHeaders(res, filePath) {
           const normalized = filePath.replace(/\\/g, '/');
           if (normalized.includes('/assets/')) {
@@ -183,9 +259,12 @@ async function startServer() {
         },
       })
     );
-    app.get('/{*splat}', (_req: Request, res: Response) => {
+    app.get('/{*splat}', (req: Request, res: Response) => {
+      const lang = resolveRequestedSeoLang(req);
+      const html = injectSeoIntoHtml(getDistHtml(), lang, resolveBaseUrl(req));
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'no-cache');
-      res.sendFile(distIndexPath);
+      res.send(html);
     });
   };
 
@@ -294,6 +373,35 @@ async function startServer() {
         },
         appType: 'spa',
       });
+
+      app.get(
+        ['/', '/index.html', '/en', '/en/', '/fr', '/fr/', '/es', '/es/', '/zh', '/zh/', '/hi', '/hi/', '/ar', '/ar/', '/ja', '/ja/'],
+        async (req: Request, res: Response, next: NextFunction) => {
+          if (!isHtmlPageRoute(req.path)) {
+            next();
+            return;
+          }
+          try {
+            const rawTemplate = fs.readFileSync(sourceIndexPath, 'utf8');
+            const lang = resolveRequestedSeoLang(req);
+            const localizedTemplate = injectSeoIntoHtml(
+              rawTemplate,
+              lang,
+              resolveBaseUrl(req)
+            );
+            const transformed = await vite.transformIndexHtml(
+              req.originalUrl,
+              localizedTemplate
+            );
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+            res.send(transformed);
+          } catch (err) {
+            next(err);
+          }
+        }
+      );
+
       app.use(vite.middlewares);
     } catch (err) {
       if (fs.existsSync(distIndexPath)) {

@@ -2944,11 +2944,35 @@ const resources = {
   }
 };
 
+function detectInitialClientLang(): string {
+  if (typeof window === 'undefined') return 'en';
+  try {
+    const pathMatch = window.location.pathname.match(/^\/(en|fr|es|zh|hi|ar|ja)(?:\/|$)/i);
+    if (pathMatch) {
+      return pathMatch[1].toLowerCase();
+    }
+    const queryLang = new URLSearchParams(window.location.search).get('lang')?.trim().toLowerCase();
+    if (queryLang) {
+      const normalized = queryLang.split('-')[0];
+      if (['en', 'fr', 'es', 'zh', 'hi', 'ar', 'ja'].includes(normalized)) {
+        return normalized;
+      }
+    }
+    const stored = window.localStorage.getItem('uk_monarchs_lang')?.trim().toLowerCase();
+    if (stored && ['en', 'fr', 'es', 'zh', 'hi', 'ar', 'ja'].includes(stored)) {
+      return stored;
+    }
+  } catch {
+    // Ignore storage/URL access errors in restricted environments
+  }
+  return 'en';
+}
+
 i18n
   .use(initReactI18next)
   .init({
     resources,
-    lng: "en",
+    lng: detectInitialClientLang(),
     fallbackLng: "en",
     interpolation: {
       escapeValue: false

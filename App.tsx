@@ -14,6 +14,15 @@ import MonarchGuesser from './components/MonarchGuesser';
 import OfflineIndicator from './components/OfflineIndicator';
 import { audioService } from './services/audioService';
 import HistoricalTimelinesApps from './components/HistoricalTimelinesApps';
+import {
+  LANG_STORAGE_KEY,
+  SEO_BY_LANG,
+  SUPPORTED_SEO_LANGS,
+  buildStructuredData,
+  getSeoForLanguage,
+  getSeoPathForLang,
+  normalizeSeoLang,
+} from './lib/seoConfig';
 
 const EndScreen = lazy(() => import('./components/EndScreen'));
 const RAGModal = lazy(() => import('./components/RAGModal'));
@@ -246,15 +255,87 @@ const InstructionsModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({
 const App: React.FC = () => {
   const { t, i18n } = useTranslation();
   
-  useEffect(() => {
-    document.documentElement.dir = i18n.language?.startsWith('ar') ? 'rtl' : 'ltr';
-    document.documentElement.lang = i18n.language || 'en';
-  }, [i18n.language]);
+  const [gameState, setGameState] = useState<GameState>('start');
 
-  // Keep canonical link and og:url synchronized with the live deployment URL
+  // Synchronize HTML lang/dir, document title, meta tags, canonical, hreflang, OpenGraph, Twitter & JSON-LD
   useEffect(() => {
-    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
-    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const langCode = normalizeSeoLang(i18n.language);
+    const seo = getSeoForLanguage(langCode);
+    const origin = window.location.origin;
+    const langPath = getSeoPathForLang(langCode);
+    const canonicalUrl = `${origin}${langPath}`;
+    const ogImageUrl = `${origin}/og-image.png`;
+
+    document.documentElement.dir = seo.dir;
+    document.documentElement.lang = seo.htmlLang;
+
+    try {
+      window.localStorage.setItem(LANG_STORAGE_KEY, langCode);
+    } catch {
+      // Ignore storage errors
+    }
+
+    // Update URL path cleanly for shareable localized URLs when on root or a language prefix
+    const pathname = window.location.pathname;
+    if (pathname === '/' || /^\/(en|fr|es|zh|hi|ar|ja)\/?$/i.test(pathname)) {
+      if (pathname !== langPath) {
+        const params = new URLSearchParams(window.location.search);
+        params.delete('lang');
+        const query = params.toString();
+        const nextUrl = `${langPath}${query ? `?${query}` : ''}${window.location.hash}`;
+        try {
+          window.history.replaceState(window.history.state, '', nextUrl);
+        } catch {
+          // Ignore history restriction errors in sandboxed iframes
+        }
+      }
+    }
+
+    const activeTitle = seo.viewTitles[gameState] || seo.title;
+    const activeDescription = seo.viewDescriptions[gameState] || seo.description;
+    document.title = activeTitle;
+
+    const upsertMeta = (attr: 'name' | 'property', key: string, content: string) => {
+      let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
+      if (!el) {
+        el = document.createElement('meta');
+        el.setAttribute(attr, key);
+        document.head.appendChild(el);
+      }
+      el.content = content;
+    };
+
+    upsertMeta('name', 'description', activeDescription);
+    upsertMeta('name', 'keywords', seo.keywords);
+    upsertMeta('name', 'application-name', seo.siteName);
+    upsertMeta('name', 'apple-mobile-web-app-title', seo.appleTitle);
+
+    upsertMeta('property', 'og:site_name', seo.siteName);
+    upsertMeta('property', 'og:locale', seo.ogLocale);
+    upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('property', 'og:title', activeTitle);
+    upsertMeta('property', 'og:description', activeDescription);
+    upsertMeta('property', 'og:image', ogImageUrl);
+    upsertMeta('property', 'og:image:alt', seo.ogImageAlt);
+
+    // Replace og:locale:alternate tags cleanly for the other 6 languages
+    document.head
+      .querySelectorAll('meta[property="og:locale:alternate"]')
+      .forEach((node) => node.remove());
+    SUPPORTED_SEO_LANGS.filter((code) => code !== langCode).forEach((code) => {
+      const altMeta = document.createElement('meta');
+      altMeta.setAttribute('property', 'og:locale:alternate');
+      altMeta.content = SEO_BY_LANG[code].ogLocale;
+      document.head.appendChild(altMeta);
+    });
+
+    upsertMeta('name', 'twitter:title', activeTitle);
+    upsertMeta('name', 'twitter:description', activeDescription);
+    upsertMeta('name', 'twitter:image', ogImageUrl);
+    upsertMeta('name', 'twitter:image:alt', seo.ogImageAlt);
+
+    // Canonical URL
+    let canonicalLink = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonicalLink) {
       canonicalLink = document.createElement('link');
       canonicalLink.rel = 'canonical';
@@ -262,16 +343,33 @@ const App: React.FC = () => {
     }
     canonicalLink.href = canonicalUrl;
 
-    let ogUrlMeta = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
-    if (!ogUrlMeta) {
-      ogUrlMeta = document.createElement('meta');
-      ogUrlMeta.setAttribute('property', 'og:url');
-      document.head.appendChild(ogUrlMeta);
-    }
-    ogUrlMeta.content = canonicalUrl;
-  }, []);
+    // hreflang alternate links for all 7 languages + x-default
+    document.head
+      .querySelectorAll('link[rel="alternate"][hreflang]')
+      .forEach((node) => node.remove());
+    SUPPORTED_SEO_LANGS.forEach((code) => {
+      const link = document.createElement('link');
+      link.rel = 'alternate';
+      link.hreflang = SEO_BY_LANG[code].hreflang;
+      link.href = `${origin}${getSeoPathForLang(code)}`;
+      document.head.appendChild(link);
+    });
+    const xDefaultLink = document.createElement('link');
+    xDefaultLink.rel = 'alternate';
+    xDefaultLink.hreflang = 'x-default';
+    xDefaultLink.href = `${origin}/`;
+    document.head.appendChild(xDefaultLink);
 
-  const [gameState, setGameState] = useState<GameState>('start');
+    // Update localized JSON-LD (@graph: WebSite + WebApplication + FAQPage + BreadcrumbList)
+    let jsonLdScript = document.getElementById('structured-data-seo') as HTMLScriptElement | null;
+    if (!jsonLdScript) {
+      jsonLdScript = document.createElement('script');
+      jsonLdScript.id = 'structured-data-seo';
+      jsonLdScript.type = 'application/ld+json';
+      document.head.appendChild(jsonLdScript);
+    }
+    jsonLdScript.textContent = JSON.stringify(buildStructuredData(langCode, origin));
+  }, [i18n.language, gameState]);
   const [gameMode, setGameMode] = useState<GameMode>('year');
   const [selectedEra, setSelectedEra] = useState<EraFilter>('all');
   const [selectedRoundLength, setSelectedRoundLength] = useState<RoundLength>(10);
@@ -1099,7 +1197,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
         if (!currentMonarch) return null;
         const incorrectAnswers = roundResults.filter(r => !r.guess.isCorrect).length;
         return (
-          <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-start min-h-screen ${gameMode === 'year' ? 'pt-28 sm:pt-32 pb-2' : 'pt-28 sm:pt-32 pb-8'}`}>
+          <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-start min-h-screen ${gameMode === 'year' ? 'pt-28 sm:pt-32 pb-2' : gameMode === 'monarch' ? 'pt-24 sm:pt-28 pb-16' : 'pt-28 sm:pt-32 pb-8'}`}>
             {isAdmin && (
               <div className="fixed top-24 right-4 bg-purple-900/80 p-2 rounded border border-purple-600 z-50 shadow-lg flex flex-col items-center gap-2 w-48">
                 <p className="font-mono text-sm text-yellow-300">Admin: {currentMonarch.reignStart}</p>
@@ -1174,8 +1272,8 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
               streak={currentStreak}
             />
             
-            <div className={`w-full flex flex-col ${gameMode === 'year' ? 'md:flex-row md:items-center md:justify-center gap-4 lg:gap-8 mt-3 sm:mt-4' : 'lg:flex-row lg:items-center lg:justify-center gap-8 mt-4'}`}>
-              <div className={`${gameMode === 'year' ? 'w-auto mx-auto md:mx-0 flex-shrink-0' : 'w-full max-w-sm mx-auto lg:mx-0 flex-shrink-0'}`}>
+            <div className={`w-full flex flex-col ${gameMode === 'year' ? 'md:flex-row md:items-center md:justify-center gap-4 lg:gap-8 mt-3 sm:mt-4' : gameMode === 'monarch' ? 'items-center justify-start gap-4 sm:gap-5 mt-2 sm:mt-3' : 'lg:flex-row lg:items-center lg:justify-center gap-8 mt-4'}`}>
+              <div className={`${gameMode === 'year' ? 'w-auto mx-auto md:mx-0 flex-shrink-0' : gameMode === 'monarch' ? 'w-full flex justify-center flex-shrink-0' : 'w-full max-w-sm mx-auto lg:mx-0 flex-shrink-0'}`}>
                 {gameMode === 'fact' && gameState === 'playing' ? (
                    <div className="p-8 bg-slate-800 rounded-2xl shadow-2xl border border-slate-700 w-full min-h-[500px] flex flex-col justify-center text-center animate-fade-in-up">
                       <p className="text-xl text-slate-400 font-light mb-4">{t("Which monarch...")}</p>
@@ -1188,7 +1286,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
                     monarch={currentMonarch}
                     showReign={gameState === 'feedback' || isAdmin}
                     isAdmin={isAdmin}
-                    compact={gameMode === 'year'}
+                    size={gameMode === 'year' ? 'compact' : gameMode === 'monarch' ? 'medium' : 'default'}
                     onPortraitUpload={handlePortraitUpload}
                     stagedPortraitUrl={stagedPortraitChanges[currentMonarch?.id]}
                     onCoatOfArmsUpload={handleCoatOfArmsUpload}
@@ -1197,7 +1295,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
                 )}
               </div>
 
-              <div className={`w-full ${gameMode === 'year' ? 'md:max-w-md mt-2 md:mt-0' : 'lg:max-w-md mt-8 lg:mt-0'}`}>
+              <div className={`w-full ${gameMode === 'year' ? 'md:max-w-md mt-2 md:mt-0' : gameMode === 'monarch' ? 'max-w-2xl mx-auto mt-0' : 'lg:max-w-md mt-8 lg:mt-0'}`}>
                 {gameState === 'feedback' ? (
                   <Feedback
                     lastGuess={lastGuess!}
@@ -1212,7 +1310,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
                     disableShortcuts={modalsOpen}
                   />
                 ) : (
-                   <div className={`${gameMode === 'year' ? 'p-3.5 sm:p-4' : 'p-6'} bg-slate-800/50 rounded-2xl border border-slate-700/50 animate-fade-in-up`}>
+                   <div className={`${gameMode === 'year' ? 'p-3.5 sm:p-4' : gameMode === 'monarch' ? 'p-4 sm:p-5' : 'p-6'} bg-slate-800/50 rounded-2xl border border-slate-700/50 animate-fade-in-up`}>
                     {gameMode === 'year' ? (
                        <>
                         <p className="text-sm sm:text-base text-slate-300 font-light mb-2 text-center">{t("Place {{name}} on the timeline, or enter the year below.", { name: t(currentMonarch.name) })}</p>
@@ -1223,7 +1321,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
                        </>
                     ) : gameMode === 'monarch' ? (
                        <>
-                        <p className="text-lg md:text-xl text-slate-300 font-light mb-4 text-center">{t("Who was the successor to {{name}}?", { name: t(currentMonarch.name) })}</p>
+                        <p className="text-base sm:text-lg text-slate-300 font-light mb-3 text-center">{t("Who was the successor to {{name}}?", { name: t(currentMonarch.name) })}</p>
                          <NextMonarchGuesser monarchs={successorCandidateMonarchs} onSubmit={handleMonarchGuess} disabled={gameState !== 'playing'} lastGuess={lastGuess} />
                        </>
                     ) : (

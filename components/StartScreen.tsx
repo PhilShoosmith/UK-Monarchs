@@ -219,7 +219,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
     { code: 'ja', label: '日本語', icon: <JapanFlag /> }
   ];
 
-  const currentLang = languages.find(l => l.code === i18n.language) || languages[0];
+  const normalizedLangCode = (i18n.language || 'en').toLowerCase().split('-')[0];
+  const currentLang = languages.find(l => l.code === normalizedLangCode) || languages[0];
 
   const handleLanguageChange = (code: string) => {
     i18n.changeLanguage(code);
@@ -348,7 +349,8 @@ const StartScreen: React.FC<StartScreenProps> = ({
                 <button
                   key={lang.code}
                   onClick={() => handleLanguageChange(lang.code)}
-                  className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-slate-700 transition-colors ${i18n.language === lang.code ? 'bg-slate-700/50' : ''}`}
+                  className={`w-full flex items-center gap-2 px-3 py-2 text-sm text-left hover:bg-slate-700 transition-colors ${normalizedLangCode === lang.code ? 'bg-slate-700/50' : ''}`}
+                  lang={lang.code === 'zh' ? 'zh-Hans' : lang.code}
                 >
                   {lang.icon}
                   <span>{lang.label}</span>

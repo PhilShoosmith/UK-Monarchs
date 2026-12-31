@@ -22,7 +22,7 @@ export default defineConfig(({ command }) => ({
         name: 'UK Monarchs Timeline',
         short_name: 'UK Monarchs',
         description:
-          'Test your knowledge of British monarchs from 827 AD to Charles III with timeline quizzes, a royal family tree, and daily challenges.',
+          'Test your knowledge of 63 British monarchs from 802 AD to Charles III with timeline quizzes, a royal family tree, and daily challenges.',
         theme_color: '#0f172a',
         background_color: '#0f172a',
         display: 'standalone',
@@ -54,7 +54,7 @@ export default defineConfig(({ command }) => ({
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
         globIgnores: ['**/handel-sarabande.mp3'],
-        navigateFallbackDenylist: [/^\/api\//, /^\/__/, /^\/_aistudio/],
+        navigateFallbackDenylist: [/^\/api\//, /^\/__/, /^\/_aistudio/, /^\/robots\.txt$/, /^\/sitemap\.xml$/],
         runtimeCaching: [
           {
             urlPattern: /^\/api\/.*/i,

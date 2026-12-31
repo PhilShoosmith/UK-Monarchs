@@ -92,7 +92,7 @@ const NextMonarchGuesser: React.FC<NextMonarchGuesserProps> = ({
           aria-label={t("Select the next monarch")}
         />
         {showDropdown && !disabled && (
-          <ul className="absolute z-50 w-full mt-1 max-h-60 overflow-y-auto bg-slate-800 border border-slate-600 rounded-lg shadow-xl scrollbar-thin scrollbar-thumb-slate-600">
+          <ul className="absolute z-50 w-full mt-1 max-h-56 sm:max-h-60 overflow-y-auto bg-slate-800 border border-slate-600 rounded-lg shadow-xl scrollbar-thin scrollbar-thumb-slate-600">
             {filteredMonarchs.length === 0 ? (
               <li className="px-4 py-3 text-slate-400">
                 {t("No monarchs found")}
