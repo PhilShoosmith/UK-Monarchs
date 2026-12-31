@@ -1197,7 +1197,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
         if (!currentMonarch) return null;
         const incorrectAnswers = roundResults.filter(r => !r.guess.isCorrect).length;
         return (
-          <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-start min-h-screen ${gameMode === 'year' ? 'pt-28 sm:pt-32 pb-2' : gameMode === 'monarch' ? 'pt-24 sm:pt-28 pb-16' : 'pt-28 sm:pt-32 pb-8'}`}>
+          <div className={`w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center justify-start min-h-screen ${gameMode === 'year' ? 'pt-28 sm:pt-32 pb-2' : gameMode === 'monarch' ? 'pt-24 sm:pt-28 pb-8' : 'pt-28 sm:pt-32 pb-8'}`}>
             {isAdmin && (
               <div className="fixed top-24 right-4 bg-purple-900/80 p-2 rounded border border-purple-600 z-50 shadow-lg flex flex-col items-center gap-2 w-48">
                 <p className="font-mono text-sm text-yellow-300">Admin: {currentMonarch.reignStart}</p>
@@ -1272,7 +1272,7 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
               streak={currentStreak}
             />
             
-            <div className={`w-full flex flex-col ${gameMode === 'year' ? 'md:flex-row md:items-center md:justify-center gap-4 lg:gap-8 mt-3 sm:mt-4' : gameMode === 'monarch' ? 'items-center justify-start gap-4 sm:gap-5 mt-2 sm:mt-3' : 'lg:flex-row lg:items-center lg:justify-center gap-8 mt-4'}`}>
+            <div className={`w-full flex flex-col ${gameMode === 'year' ? 'md:flex-row md:items-center md:justify-center gap-4 lg:gap-8 mt-3 sm:mt-4' : gameMode === 'monarch' ? 'items-center justify-start gap-2.5 sm:gap-3 mt-1 sm:mt-1.5' : 'lg:flex-row lg:items-center lg:justify-center gap-8 mt-4'}`}>
               <div className={`${gameMode === 'year' ? 'w-auto mx-auto md:mx-0 flex-shrink-0' : gameMode === 'monarch' ? 'w-full flex justify-center flex-shrink-0' : 'w-full max-w-sm mx-auto lg:mx-0 flex-shrink-0'}`}>
                 {gameMode === 'fact' && gameState === 'playing' ? (
                    <div className="p-8 bg-slate-800 rounded-2xl shadow-2xl border border-slate-700 w-full min-h-[500px] flex flex-col justify-center text-center animate-fade-in-up">
@@ -1308,9 +1308,10 @@ export const getGameMonarchs = (sourceMonarchs: Monarch[]): Monarch[] => {
                     isEndless={isEndlessRun}
                     onFinishEndless={handleFinishEndless}
                     disableShortcuts={modalsOpen}
+                    compact={gameMode === 'monarch'}
                   />
                 ) : (
-                   <div className={`${gameMode === 'year' ? 'p-3.5 sm:p-4' : gameMode === 'monarch' ? 'p-4 sm:p-5' : 'p-6'} bg-slate-800/50 rounded-2xl border border-slate-700/50 animate-fade-in-up`}>
+                   <div className={`${gameMode === 'year' ? 'p-3.5 sm:p-4' : gameMode === 'monarch' ? 'p-3.5 sm:p-4' : 'p-6'} bg-slate-800/50 rounded-2xl border border-slate-700/50 animate-fade-in-up`}>
                     {gameMode === 'year' ? (
                        <>
                         <p className="text-sm sm:text-base text-slate-300 font-light mb-2 text-center">{t("Place {{name}} on the timeline, or enter the year below.", { name: t(currentMonarch.name) })}</p>

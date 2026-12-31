@@ -113,18 +113,18 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
         isCompact
           ? 'p-2 sm:p-2.5 max-w-[165px] sm:max-w-[180px]'
           : isMedium
-          ? 'p-3 sm:p-3.5 max-w-[230px] sm:max-w-[260px]'
+          ? 'p-2 sm:p-2.5 max-w-[156px] sm:max-w-[172px]'
           : 'p-6 max-w-sm hover:scale-105'
       }`}
     >
       {/* Ornate Frame for the Portrait */}
       <div
         className={`bg-gradient-to-br from-gray-700 via-gray-800 to-black rounded-lg shadow-lg w-full ${
-          isCompact ? 'p-1 mb-1.5' : isMedium ? 'p-1.5 mb-2.5' : 'p-2 mb-4'
+          isCompact ? 'p-1 mb-1.5' : isMedium ? 'p-1 mb-1.5' : 'p-2 mb-4'
         }`}
       >
         <div 
-          className="relative w-full aspect-[3/4] rounded-md overflow-hidden bg-slate-900 flex items-center justify-center group shadow-inner"
+          className={`relative w-full ${isMedium ? 'aspect-[4/5]' : 'aspect-[3/4]'} rounded-md overflow-hidden bg-slate-900 flex items-center justify-center group shadow-inner`}
         >
           {displayImageUrl && !portraitFailed ? (
             <img 
@@ -142,11 +142,11 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
                 <img
                   src={fallbackCoatUrl}
                   alt={t("Royal Coat of Arms")}
-                  className={`${isCompact ? 'w-12 h-12' : isMedium ? 'w-16 h-16' : 'w-20 h-20'} object-contain opacity-80`}
+                  className={`${isCompact ? 'w-12 h-12' : isMedium ? 'w-12 h-12 sm:w-14 sm:h-14' : 'w-20 h-20'} object-contain opacity-80`}
                   referrerPolicy="no-referrer"
                 />
               ) : (
-                <span className={isCompact ? 'text-2xl' : isMedium ? 'text-3xl' : 'text-4xl'} aria-hidden="true">👑</span>
+                <span className={isCompact ? 'text-2xl' : isMedium ? 'text-2xl sm:text-3xl' : 'text-4xl'} aria-hidden="true">👑</span>
               )}
               <span className="text-slate-400 text-[11px] sm:text-xs">{t("Portrait not available")}</span>
             </div>
@@ -188,7 +188,7 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
             isCompact
               ? 'text-base sm:text-lg truncate px-1'
               : isMedium
-              ? 'text-xl sm:text-2xl leading-tight px-1'
+              ? 'text-base sm:text-lg leading-tight truncate px-1'
               : 'text-3xl sm:text-4xl'
           }`}
         >
@@ -199,7 +199,7 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
             isCompact
               ? 'text-[11px] sm:text-xs mt-0.5'
               : isMedium
-              ? 'text-xs sm:text-sm mt-1'
+              ? 'text-[11px] sm:text-xs mt-0.5'
               : 'text-lg sm:text-xl mt-2'
           }`}
         >
@@ -210,29 +210,29 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
             isCompact
               ? 'text-[11px] mt-1 px-2 py-0.5 gap-1'
               : isMedium
-              ? 'text-xs mt-1.5 px-2.5 py-0.5 gap-1.5'
+              ? 'text-[11px] mt-1 px-2 py-0.5 gap-1'
               : 'text-md mt-2 px-3 py-1 gap-2'
           }`}
         >
-          <HouseIcon house={house} className={isCompact ? 'h-3 w-3' : isMedium ? 'h-3.5 w-3.5' : 'h-5 w-5'} />
+          <HouseIcon house={house} className={isCompact ? 'h-3 w-3' : isMedium ? 'h-3 w-3' : 'h-5 w-5'} />
           <span className="truncate">{t(`House of {{house}}`, { house: t(house) })}</span>
         </div>
       </div>
       
       {showReign && (
-        <p className={`text-amber-300/80 font-mono text-center ${isCompact ? 'text-[11px] mt-0.5' : isMedium ? 'text-xs sm:text-sm mt-1.5' : 'text-md mt-2'}`}>
+        <p className={`text-amber-300/80 font-mono text-center ${isCompact ? 'text-[11px] mt-0.5' : isMedium ? 'text-[11px] sm:text-xs mt-1' : 'text-md mt-2'}`}>
           {reignStart} – {reignEndDisplay} {durationDisplay}
         </p>
       )}
 
       <div
         className={`w-full border-t border-slate-700/50 flex justify-center ${
-          isCompact ? 'mt-1.5 pt-1.5' : isMedium ? 'mt-2.5 pt-2.5' : 'mt-6 pt-6'
+          isCompact ? 'mt-1.5 pt-1.5' : isMedium ? 'mt-1.5 pt-1.5' : 'mt-6 pt-6'
         }`}
       >
         <div className="flex items-center justify-center gap-1.5 sm:gap-3">
           <div
-            className={`text-slate-400 animate-rise-up ${isCompact ? 'w-3 h-3' : isMedium ? 'w-4 h-4' : 'w-8 h-8'}`}
+            className={`text-slate-400 animate-rise-up ${isCompact ? 'w-3 h-3' : isMedium ? 'w-3 h-3 sm:w-3.5 sm:h-3.5' : 'w-8 h-8'}`}
             aria-hidden="true"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
@@ -240,13 +240,13 @@ const MonarchCard: React.FC<MonarchCardProps> = ({ monarch, showReign, isAdmin, 
             </svg>
           </div>
           <CoatOfArms
-              className={isCompact ? 'w-8 h-8 sm:w-10 sm:h-10' : isMedium ? 'w-11 h-11 sm:w-12 sm:h-12' : 'w-28 h-28'}
+              className={isCompact ? 'w-8 h-8 sm:w-10 sm:h-10' : isMedium ? 'w-8 h-8 sm:w-9 sm:h-9' : 'w-28 h-28'}
               isAdmin={isAdmin}
               imageUrl={stagedCoatOfArmsUrl || monarch.coatOfArmsUrl}
               onImageUpload={handleCoatOfArmsUpload}
           />
           <div
-            className={`text-slate-400 animate-rise-up ${isCompact ? 'w-3 h-3' : isMedium ? 'w-4 h-4' : 'w-8 h-8'}`}
+            className={`text-slate-400 animate-rise-up ${isCompact ? 'w-3 h-3' : isMedium ? 'w-3 h-3 sm:w-3.5 sm:h-3.5' : 'w-8 h-8'}`}
             aria-hidden="true"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">

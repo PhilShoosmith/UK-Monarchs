@@ -15,6 +15,7 @@ interface FeedbackProps {
   isEndless?: boolean;
   onFinishEndless?: () => void;
   disableShortcuts?: boolean;
+  compact?: boolean;
 }
 
 const Feedback: React.FC<FeedbackProps> = ({
@@ -28,6 +29,7 @@ const Feedback: React.FC<FeedbackProps> = ({
   isEndless = false,
   onFinishEndless,
   disableShortcuts = false,
+  compact = false,
 }) => {
   const { t } = useTranslation();
 
@@ -47,14 +49,17 @@ const Feedback: React.FC<FeedbackProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onNext, disableShortcuts]);
 
+  const headingSizeClass = compact ? 'text-2xl sm:text-3xl font-bold mb-1' : 'text-3xl font-bold mb-2';
+  const bodyTextClass = compact ? 'text-sm sm:text-base text-slate-300' : 'text-slate-300';
+
   const renderFeedbackContent = () => {
     if (lastGuess.type === 'year') {
       const { isCorrect, correctYear, guessedYear, timedOut } = lastGuess;
       if (timedOut) {
         return (
           <div>
-            <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Time's Up!")}</h3>
-            <p className="text-slate-300">
+            <h3 className={`${headingSizeClass} text-red-400`}>{t("Time's Up!")}</h3>
+            <p className={bodyTextClass}>
               <Trans i18nKey="The correct year was <1>{{correctYear}}</1>." values={{ correctYear }}>
                 The correct year was <span className="font-bold text-white">{{correctYear}}</span>.
               </Trans>
@@ -65,8 +70,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       if (isCorrect) {
         return (
           <div>
-            <h3 className="text-3xl font-bold text-green-400 mb-2">{t("Correct!")}</h3>
-            <p className="text-slate-300">
+            <h3 className={`${headingSizeClass} text-green-400`}>{t("Correct!")}</h3>
+            <p className={bodyTextClass}>
               {t("You were right on the money! The reign began in {{correctYear}}.", { correctYear })}
             </p>
           </div>
@@ -74,8 +79,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       }
       return (
         <div>
-          <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Not Quite!")}</h3>
-          <p className="text-slate-300">
+          <h3 className={`${headingSizeClass} text-red-400`}>{t("Not Quite!")}</h3>
+          <p className={bodyTextClass}>
             <Trans i18nKey="You guessed {{guessedYear}}, but the correct year was <1>{{correctYear}}</1>." values={{ guessedYear, correctYear }}>
               You guessed {{guessedYear}}, but the correct year was <span className="font-bold text-white">{{correctYear}}</span>.
             </Trans>
@@ -94,8 +99,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       if (timedOut) {
          return (
           <div>
-            <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Time's Up!")}</h3>
-            <p className="text-slate-300">
+            <h3 className={`${headingSizeClass} text-red-400`}>{t("Time's Up!")}</h3>
+            <p className={bodyTextClass}>
               <Trans i18nKey="The correct successor was <1>{{name}}</1>." values={{ name: translatedCorrectName }}>
                 The correct successor was <span className="font-bold text-white">{{name: translatedCorrectName}}</span>.
               </Trans>
@@ -106,8 +111,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       if (isCorrect) {
         return (
           <div>
-            <h3 className="text-3xl font-bold text-green-400 mb-2">{t("Correct!")}</h3>
-            <p className="text-slate-300">
+            <h3 className={`${headingSizeClass} text-green-400`}>{t("Correct!")}</h3>
+            <p className={bodyTextClass}>
               {t("{{name}} was indeed the next monarch.", { name: translatedCorrectName })}
             </p>
           </div>
@@ -115,8 +120,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       }
       return (
         <div>
-          <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Not Quite!")}</h3>
-          <p className="text-slate-300">
+          <h3 className={`${headingSizeClass} text-red-400`}>{t("Not Quite!")}</h3>
+          <p className={bodyTextClass}>
             <Trans i18nKey="You guessed {{guessedName}}, but the correct successor was <1>{{correctName}}</1>." values={{ guessedName: translatedGuessedName, correctName: translatedCorrectName }}>
               You guessed {{guessedName: translatedGuessedName}}, but the correct successor was <span className="font-bold text-white">{{correctName: translatedCorrectName}}</span>.
             </Trans>
@@ -135,8 +140,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       if (timedOut) {
          return (
           <div>
-            <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Time's Up!")}</h3>
-            <p className="text-slate-300">
+            <h3 className={`${headingSizeClass} text-red-400`}>{t("Time's Up!")}</h3>
+            <p className={bodyTextClass}>
               <Trans i18nKey="The correct monarch was <1>{{name}}</1>." values={{ name: translatedCorrectName }}>
                 The correct monarch was <span className="font-bold text-white">{{name: translatedCorrectName}}</span>.
               </Trans>
@@ -147,8 +152,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       if (isCorrect) {
         return (
           <div>
-            <h3 className="text-3xl font-bold text-green-400 mb-2">{t("Correct!")}</h3>
-            <p className="text-slate-300">
+            <h3 className={`${headingSizeClass} text-green-400`}>{t("Correct!")}</h3>
+            <p className={bodyTextClass}>
               {t("{{name}} is the right answer. Well done!", { name: translatedCorrectName })}
             </p>
           </div>
@@ -156,8 +161,8 @@ const Feedback: React.FC<FeedbackProps> = ({
       }
       return (
         <div>
-          <h3 className="text-3xl font-bold text-red-400 mb-2">{t("Not Quite!")}</h3>
-          <p className="text-slate-300">
+          <h3 className={`${headingSizeClass} text-red-400`}>{t("Not Quite!")}</h3>
+          <p className={bodyTextClass}>
             <Trans i18nKey="You guessed {{guessedName}}, but the correct monarch was <1>{{correctName}}</1>." values={{ guessedName: translatedGuessedName, correctName: translatedCorrectName }}>
               You guessed {{guessedName: translatedGuessedName}}, but the correct monarch was <span className="font-bold text-white">{{correctName: translatedCorrectName}}</span>.
             </Trans>
@@ -170,16 +175,16 @@ const Feedback: React.FC<FeedbackProps> = ({
   };
 
   return (
-    <div className="w-full mx-auto p-6 bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-2xl border border-slate-700 text-center animate-fade-in-up">
+    <div className={`w-full mx-auto ${compact ? 'p-4 sm:p-5' : 'p-6'} bg-slate-800/80 backdrop-blur-sm rounded-2xl shadow-2xl border border-slate-700 text-center animate-fade-in-up`}>
       {renderFeedbackContent()}
 
-      <div className="mt-4 p-3 bg-slate-900/50 border border-slate-700 rounded-lg text-left">
+      <div className={`${compact ? 'mt-3 p-2.5 sm:p-3' : 'mt-4 p-3'} bg-slate-900/50 border border-slate-700 rounded-lg text-left`}>
         <p className="text-sm text-slate-300 leading-relaxed">
           <span className="font-bold text-amber-400">{t("Did you know?")}</span> {t(monarch.context)}
         </p>
       </div>
 
-      <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3 flex-wrap">
+      <div className={`${compact ? 'mt-3.5 sm:mt-4 gap-2 sm:gap-2.5' : 'mt-6 gap-3'} flex flex-col sm:flex-row items-center justify-center flex-wrap`}>
         <button
           onClick={onNext}
           className="w-full sm:w-auto px-6 py-2 bg-blue-600 text-white font-bold rounded-lg hover:bg-blue-700 transform hover:scale-105 transition-all duration-300 ease-in-out shadow-lg focus:outline-none focus:ring-4 focus:ring-blue-500/50 inline-flex items-center justify-center gap-2"
